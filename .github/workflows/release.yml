@@ -1,0 +1,66 @@
+# v0.2.0 のようなタグを push すると、ビルドして ZIP を作り、そのタグのリリースに付ける。
+# 同じタグを付け直したとき（強制 push）は、既にあるリリースの ZIP を差し替える。
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # リリースを作り、ZIP を付けるため
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 前のタグからのコミット一覧を、リリースの説明に使う
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # 版を上げ忘れたまま配らないよう、タグと manifest.json・package.json の版が合っているかを見る
+      - name: タグと版が合っているかを確かめる
+        run: |
+          version="${TAG#v}"
+          manifest="$(node -p "require('./public/manifest.json').version")"
+          package="$(node -p "require('./package.json').version")"
+          if [ "$manifest" != "$version" ] || [ "$package" != "$version" ]; then
+            echo "::error::タグ $TAG と版が合っていません（manifest.json: $manifest / package.json: $package）。版を上げてからタグを付けてください。"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      # 展開すると stock-tasks-<版>/ ができ、その直下に manifest.json がある形にする
+      - name: ZIP を作る
+        run: |
+          dir="stock-tasks-$VERSION"
+          mkdir -p "release/$dir"
+          cp -R dist/. "release/$dir/"
+          test -f "release/$dir/manifest.json"
+          (cd release && zip -qr "$dir.zip" "$dir")
+          echo "ZIP=release/$dir.zip" >> "$GITHUB_ENV"
+
+      - name: リリースに付ける
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 付け直したタグ。説明はそのままにして、ZIP だけ差し替える
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --verify-tag --title "$TAG" --generate-notes
+          fi
