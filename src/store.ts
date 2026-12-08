@@ -187,6 +187,16 @@ export class Store implements Actions {
     return api.searchNotes(this.companyId, q.trim().split(/[\s　]+/).filter(Boolean));
   }
 
+  private groups: Promise<api.ChatGroupHit[]> | null = null;
+  /** メッセージグループの一覧。画面を開いている間に 1 回だけ読む（失敗したら、次に頼まれたときに読み直す） */
+  chatGroups(): Promise<api.ChatGroupHit[]> {
+    this.groups ??= api.fetchChatGroups(this.companyId).catch((e) => {
+      this.groups = null;
+      throw e;
+    });
+    return this.groups;
+  }
+
   searchMessages(q: string, page: number): Promise<api.MessageHit[]> {
     return api.searchMessages(this.companyId, q.trim(), page);
   }

@@ -169,6 +169,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path.endsWith('/stocks/search.json'))
     return json({ stocks: [note1, note2, { id: 9003, group_id: 71, title: '山田様邸 仕様書' }].map((n) => ({ ...n, updated_at: at(-2) })) });
+  if (path.endsWith('/chat_groups/my_chat_groups.json'))
+    return json({ chat_groups: [
+      { id: 301, name: '山田様邸 現場連絡', stock_id: null, last_updated_at: at(-1), users: [{ id: 101 }, { id: 105 }] },
+      { id: 302, name: 'さくらベーカリー 打ち合わせ', stock_id: null, last_updated_at: at(-3), users: [{ id: 103 }, { id: 104 }] },
+      { id: 303, name: null, stock_id: null, last_updated_at: at(-5), users: [{ id: 101 }, { id: 103 }] },
+    ] });
   if (path.endsWith('/chats/search_with_period.json'))
     return json({
       chats: url.searchParams.get('page_index') === '0' ? [

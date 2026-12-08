@@ -255,4 +255,7 @@ table.pv td:not(:nth-child(2)) { white-space: nowrap; }
 .gchip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; border: 1px solid #ccc; border-radius: 3px; padding: 1px 8px; font-size: 12px; cursor: grab; }
 .goff { position: sticky; left: 288px; margin-top: 5px; flex: none; height: 20px; border: 0; background: none; color: #999; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .goff:hover { color: #387ef5; }
+.calpick { height: 28px; border: 1px solid transparent; border-radius: 4px; background: transparent; font: inherit; font-size: 15px; font-weight: 700; padding: 0 4px; cursor: pointer; }
+.calpick:hover, .calpick:focus { border-color: #ccc; background: #fff; }
+.calpick.small { font-size: 12px; font-weight: 400; border-color: #ccc; background: #fff; }
 `;

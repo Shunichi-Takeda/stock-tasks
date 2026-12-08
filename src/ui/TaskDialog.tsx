@@ -1,6 +1,7 @@
 import { MarkdownEditor } from './MarkdownEditor';
 import { SearchPick } from './Pick';
-import type { MessageHit, NoteHit } from '../stock/api';
+import { filterGroups, type NamedGroup } from '../model/chatGroups';
+import type { ChatGroupHit, MessageHit, NoteHit } from '../stock/api';
 import { useState } from 'preact/hooks';
 import { resolveStatus } from '../model/meta';
 import { addDays, dueLabel, periodEnd, ymd, type DuePrecision } from '../model/dates';
@@ -125,6 +126,9 @@ export function TaskDialog(p: {
   };
 
   const chatUrl = chat ? `/teams/${p.teamDomain}/chat-groups/${chat.group}/chats` : null;
+  // メッセージグループの一覧は、メッセージの欄に入ったときに 1 回だけ読む
+  const [groups, setGroups] = useState<ChatGroupHit[]>([]);
+  const loadGroups = () => { if (!groups.length) void p.actions.chatGroups().then(setGroups).catch(() => {}); };
   const memberName = (id: number) => p.data.members.find((m) => m.id === id)?.name ?? '';
   const parentTask = parent ? tasksById.get(parent) : undefined;
   // 親にできるのは、自分以外の、親を持たないタスク。子を持つタスクは子になれない（1段まで）
@@ -240,7 +244,7 @@ export function TaskDialog(p: {
                 </div>
               )}
               <SearchPick<Task>
-                live placeholder={parent ? '別の親タスクにするときは、件名で探す' : '親にするタスクを件名で探す'}
+                placeholder={parent ? '別の親タスクにするときは、件名で探す' : '親にするタスクを件名で探す'}
                 search={findParents} onPick={(x) => setParent(x.id)}
                 row={(x) => <><b>{x.meta.src ?? `#${x.id}`}</b> {x.title}</>}
               />
@@ -308,7 +312,7 @@ export function TaskDialog(p: {
                 : <div class="hint">ノートに付いていないタスク</div>}
               <SearchPick<NoteHit>
                 placeholder={stockUrl ? '別のノートに付け替えるときは、題名で探す' : '紐づけるノートを題名で探す'}
-                search={(q) => p.actions.searchNotes(q)} onPick={setPickedNote}
+                delay={500} min={2} search={(q) => p.actions.searchNotes(q)} onPick={setPickedNote}
                 row={(n) => <>{n.title} <span class="hint">{p.data.folders.find((x) => x.id === n.groupId)?.name ?? ''}　{n.updatedAt.slice(0, 10)}</span></>}
               />
               {pickedNote && (
@@ -323,20 +327,26 @@ export function TaskDialog(p: {
             <div class="wide">
               {chat && (
                 <div class="chosen">
-                  <a href={chatUrl!} target="_blank" rel="noreferrer">{chat.text ? `「${chat.text}」` : 'メッセージを開く'} ↗</a>
+                  <a href={chatUrl!} target="_blank" rel="noreferrer">{chat.msg && chat.text ? `「${chat.text}」` : chat.text || 'メッセージを開く'} ↗</a>
                   <button type="button" class="btn link" onClick={() => setChat(null)}>外す</button>
                 </div>
               )}
-              <SearchPick<MessageHit>
-                placeholder={chat ? '別のメッセージにするときは、本文の言葉で探す' : '関連するメッセージを、本文の言葉で探す（ノートに付いていないメッセージ）'}
+              <SearchPick<MessageHit | NamedGroup>
+                placeholder={chat ? '別のものにするときは、グループ名か、本文の言葉で探す' : 'メッセージグループの名前か、本文の言葉で探す（ノートに付いていないメッセージ）'}
+                delay={800} min={2} onFocus={loadGroups}
+                instant={(q) => filterGroups(groups, q, p.data.members, p.data.myId)}
                 search={(q, page) => p.actions.searchMessages(q, page)} more="さらに前の 1 か月を探す"
-                onPick={(m) => setChat({ group: m.chatGroupId, msg: m.id, text: m.text.replace(/\s+/g, ' ').slice(0, 40) })}
-                row={(m) => (
+                onPick={(m) => ('chatGroupId' in m
+                  ? setChat({ group: m.chatGroupId, msg: m.id, text: m.text.replace(/\s+/g, ' ').slice(0, 40) })
+                  : setChat({ group: m.id, text: m.name.slice(0, 40) }))}
+                row={(m) => ('chatGroupId' in m ? (
                   <>
                     <span class="hint">{m.createdAt.slice(0, 10)}　{m.groupName}　{memberName(m.userId)}</span>
                     <br />{m.text.replace(/\s+/g, ' ').slice(0, 90)}
                   </>
-                )}
+                ) : (
+                  <><span class="tag" style={{ background: '#5d5a79' }}>グループ</span> {m.name} <span class="hint">（グループだけを結び付ける）</span></>
+                ))}
               />
             </div>
           </>

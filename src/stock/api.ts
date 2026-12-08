@@ -182,6 +182,21 @@ export async function searchNotes(companyId: number, words: string[]): Promise<N
   return (r.stocks ?? []).map((s) => ({ id: s.id, groupId: s.group_id, title: s.title || '（無題）', updatedAt: s.updated_at }));
 }
 
+export interface ChatGroupHit { id: number; name: string; userIds: number[]; updatedAt: string | null }
+
+/**
+ * 自分が入っているメッセージグループ（ノートに付いていないもの）の一覧。Stock のメッセージ一覧と同じ API を、1 回だけ呼ぶ。
+ * 名前を付けていないグループは name が空（呼ぶ側で、メンバーの名前から呼び名を作る）。
+ */
+export async function fetchChatGroups(companyId: number): Promise<ChatGroupHit[]> {
+  const r = await call<{ chat_groups: { id: number; name: string | null; stock_id: number | null; last_updated_at: string | null; users?: { id: number }[] }[] }>(
+    'GET', `/companies/${companyId}/chat_groups/my_chat_groups.json`, { query: { contents_type: 'direct', load_all: 1 } },
+  );
+  return (r.chat_groups ?? [])
+    .filter((g) => !g.stock_id)
+    .map((g) => ({ id: g.id, name: g.name ?? '', userIds: (g.users ?? []).map((u) => u.id), updatedAt: g.last_updated_at }));
+}
+
 /**
  * メッセージを本文で探す。ノートに付いていないメッセージ（グループメッセージ・DM）だけを返す。
  * page は 0 が直近1か月、1 がその前の1か月…（Stock の検索の区切り）。

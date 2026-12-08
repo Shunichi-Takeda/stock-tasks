@@ -131,6 +131,12 @@ export function Calendar(p: {
     p.onNav('', p.mode);
     setJump((k) => k + 1);
   };
+  /** 選んだ月・日へ移る。年を打っている途中（0002 年など）の値では動かさない */
+  const pickDate = (v: string) => {
+    if (!/^(19[7-9]\d|20\d\d|2100)-\d\d-\d\d$/.test(v)) return;
+    p.onNav(v, p.mode);
+    setJump((k) => k + 1);
+  };
   const pickLayout = (v: string) => {
     const next = isWeekLayout(v) ? v : '';
     setMine(next);
@@ -242,7 +248,15 @@ export function Calendar(p: {
         <button class="btn" title={p.mode === 'month' ? '前の月' : '前の週'} onClick={() => move(-1)}>‹</button>
         <button class="btn" onClick={goToday}>今日</button>
         <button class="btn" title={p.mode === 'month' ? '次の月' : '次の週'} onClick={() => move(1)}>›</button>
-        <b>{label}</b>
+        {p.mode === 'month' ? (
+          // 月をじかに選べる（年を打ち直せば、何年前・何年先へも 1 回で移れる）
+          <input class="calpick" type="month" title="月を選んで移ります（年は打ち直せます）" value={cur} min="1970-01" max="2100-12" onChange={(e) => pickDate(`${e.currentTarget.value}-01`)} />
+        ) : (
+          <>
+            <b>{label}</b>
+            <input class="calpick small" type="date" title="日付を選ぶと、その週に移ります" value={ymd(base)} min="1970-01-01" max="2100-12-31" onChange={(e) => pickDate(e.currentTarget.value)} />
+          </>
+        )}
         <div class="tabs">
           <button class={p.mode === 'month' ? 'on' : ''} onClick={() => p.onNav(p.date, 'month')}>月</button>
           <button class={p.mode === 'week' ? 'on' : ''} onClick={() => p.onNav(p.date, 'week')}>週</button>

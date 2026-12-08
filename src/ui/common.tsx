@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { MemberGroup } from '../model/members';
 import type { Config, Department, Folder, Member, Task, TaskMeta } from '../model/types';
-import type { MessageHit, NoteHit } from '../stock/api';
+import type { ChatGroupHit, MessageHit, NoteHit } from '../stock/api';
 
 export interface TaskPatch {
   title?: string;
@@ -46,6 +46,8 @@ export interface Actions {
   searchNotes(q: string): Promise<NoteHit[]>;
   /** ノートに付いていないメッセージを本文で探す（page 0 が直近1か月） */
   searchMessages(q: string, page: number): Promise<MessageHit[]>;
+  /** 自分が入っているメッセージグループの一覧（1 回だけ読んで覚えておく） */
+  chatGroups(): Promise<ChatGroupHit[]>;
 }
 
 /** タスクから開ける先（ノート、無ければ関連のグループメッセージ）。チームは今の URL から取る */
