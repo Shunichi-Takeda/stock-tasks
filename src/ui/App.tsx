@@ -1,0 +1,222 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { NO_PROJECT, applyFilter, decodeState, encodeState, filterOnly, type ViewState } from '../model/filter';
+import { mergedScheme } from '../model/scheme';
+import type { Store } from '../store';
+import { Board } from './Board';
+import { Calendar } from './Calendar';
+import { orderMembers } from '../model/members';
+import { MultiSelect, fmtH } from './common';
+import { Settings } from './Settings';
+import { Dashboard } from './Dashboard';
+import { TaskDialog } from './TaskDialog';
+
+interface Saved {
+  name: string;
+  hash: string;
+}
+
+function useSaved(domain: string): [Saved[], (xs: Saved[]) => void] {
+  const key = `savedFilters:${domain}`;
+  const [list, setList] = useState<Saved[]>([]);
+  useEffect(() => {
+    chrome.storage.sync.get(key).then((r) => setList((r[key] as Saved[]) ?? []));
+  }, []);
+  return [
+    list,
+    (xs) => {
+      setList(xs);
+      void chrome.storage.sync.set({ [key]: xs });
+    },
+  ];
+}
+
+export function App(p: { store: Store; state: ViewState; setState: (s: ViewState) => void; teamDomain: string; onClose: () => void }) {
+  const { store, state } = p;
+  const [, tick] = useReducer((n: number, _a: number) => n + 1, 0);
+  useEffect(() => store.subscribe(() => tick(0)), []);
+  const snap = store.snap;
+  const set = (patch: Partial<ViewState>) => p.setState({ ...state, ...patch });
+
+  const [dialog, setDialog] = useState<'new' | 'settings' | null>(null);
+  // 子タスクとして追加するときの親
+  const [newParent, setNewParent] = useState<number | undefined>(undefined);
+  const [saved, setSaved] = useSaved(p.teamDomain);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const savedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // 分析は完了の数も見るので、完了済みも読む
+    if (state.closed || state.view === 'dash') void store.ensureClosed();
+  }, [state.closed, state.view, snap.loading]);
+
+  useEffect(() => {
+    if (!savedOpen) return;
+    const h = (e: Event) => savedRef.current && !e.composedPath().includes(savedRef.current) && setSavedOpen(false);
+    window.addEventListener('mousedown', h, true);
+    return () => window.removeEventListener('mousedown', h, true);
+  }, [savedOpen]);
+
+  const filtered = useMemo(() => applyFilter(snap.tasks, state, snap.myId), [snap.tasks, state, snap.myId]);
+  const totalEst = filtered.reduce((s, t) => s + (t.meta.est ?? 0), 0);
+  const opened = state.task != null ? snap.tasks.find((t) => t.id === state.task) ?? null : null;
+
+  const ownerHead: { value: number | 'me'; label: string }[] = [
+    { value: 'me', label: '自分' },
+    { value: 0, label: '（担当者なし）' },
+  ];
+  // いま見ているプロジェクトの一式（複数・すべてのときは、まとめたもの）
+  const scheme = useMemo(() => mergedScheme(snap.config, state.projects), [snap.config, state.projects]);
+  // 担当者の絞り込みも、優先する部署の人を先に出す
+  const ownerOptions = [
+    ...ownerHead,
+    ...orderMembers(snap.members, snap.departments, scheme.depts).filter((m) => m.id !== snap.myId).map((m) => ({ value: m.id as number | 'me', label: m.name })),
+  ];
+  const fields = snap.config.fields;
+
+  const projectOptions = [
+    ...snap.config.projects.map((x) => ({ value: x.id, label: x.name })),
+    { value: NO_PROJECT, label: '（プロジェクトなし）' },
+  ];
+  // 1つのプロジェクトに絞っているときは、新しいタスクをそのプロジェクトに入れる
+  const defaultProject = state.projects.length === 1 && state.projects[0] !== NO_PROJECT ? state.projects[0] : '';
+
+  const saveCurrent = () => {
+    const name = saveName.trim();
+    if (!name) return;
+    const hash = encodeState(filterOnly(state));
+    // 同じ名前は上書きする
+    setSaved([...saved.filter((s) => s.name !== name), { name, hash }]);
+    setSaveName('');
+    setSavedOpen(false);
+  };
+
+  const copyUrl = async () => {
+    await navigator.clipboard.writeText(location.origin + location.pathname + encodeState(state));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div class="root">
+      <div class="bar">
+        <h1>Stock Tasks</h1>
+        <div class="tabs">
+          <button class={state.view === 'board' ? 'on' : ''} onClick={() => set({ view: 'board' })}>ボード</button>
+          <button class={state.view === 'cal' ? 'on' : ''} onClick={() => set({ view: 'cal' })}>カレンダー</button>
+          <button class={state.view === 'dash' ? 'on' : ''} onClick={() => set({ view: 'dash' })}>分析</button>
+        </div>
+        <button class="btn blue" onClick={() => setDialog('new')}>＋ タスクの追加</button>
+        <span class="grow" />
+        <span class="hint" style={state.view === 'dash' ? { display: 'none' } : undefined}>{filtered.length} 件{totalEst > 0 && ` / 予定 ${fmtH(totalEst)}h`}</span>
+        <button class="btn" onClick={() => store.reload()} disabled={snap.loading}>{snap.loading ? '読み込み中…' : '更新'}</button>
+        <button class="btn" onClick={() => setDialog('settings')}>設定</button>
+        <button class="btn" onClick={p.onClose}>閉じる</button>
+      </div>
+
+      <div class="filters" style={state.view === 'dash' ? { display: 'none' } : undefined}>
+        {snap.config.projects.length > 0 && (
+          <MultiSelect label="プロジェクト" options={projectOptions} value={state.projects} onChange={(projects) => set({ projects })} />
+        )}
+        <MultiSelect label="担当者" options={ownerOptions} value={state.owners} onChange={(owners) => set({ owners })} />
+        <MultiSelect label="状態" options={scheme.statuses.map((s) => ({ value: s.id, label: s.name }))} value={state.statuses} onChange={(statuses) => set({ statuses })} />
+        {fields.prio && <MultiSelect label="優先度" options={scheme.priorities.map((s) => ({ value: s.id, label: s.name }))} value={state.priorities} onChange={(priorities) => set({ priorities })} />}
+        {fields.cats && <MultiSelect label="カテゴリ" options={scheme.categories.map((s) => ({ value: s.id, label: s.name }))} value={state.categories} onChange={(categories) => set({ categories })} />}
+        <MultiSelect label="フォルダ" options={snap.folders.map((f) => ({ value: f.id, label: f.name }))} value={state.folders} onChange={(folders) => set({ folders })} />
+        <input type="search" placeholder="キーワード" value={state.q} onInput={(e) => set({ q: e.currentTarget.value })} />
+        <label class="chk">
+          <input type="checkbox" checked={state.closed} onChange={() => set({ closed: !state.closed })} /> 完了を含める
+        </label>
+        <span class="grow" />
+        <div class="sel" ref={savedRef}>
+          <button onClick={() => setSavedOpen(!savedOpen)}>保存したフィルター</button>
+          {savedOpen && (
+            <div class="pop" style={{ left: 'auto', right: 0 }}>
+              {saved.length === 0 && <div class="item hint">まだありません</div>}
+              {saved.map((s) => (
+                <div
+                  class="item"
+                  key={s.name}
+                  onClick={() => {
+                    const next = decodeState(s.hash);
+                    if (next) p.setState({ ...next, date: state.date });
+                    setSavedOpen(false);
+                  }}
+                >
+                  {s.name}
+                  <button
+                    class="del"
+                    title="削除"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSaved(saved.filter((x) => x.name !== s.name));
+                    }}
+                  >×</button>
+                </div>
+              ))}
+              <div class="sep" />
+              <div class="save">
+                <input
+                  type="text"
+                  placeholder="いまの条件に名前を付ける"
+                  value={saveName}
+                  onInput={(e) => setSaveName(e.currentTarget.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && saveCurrent()}
+                />
+                <button class="btn blue" disabled={!saveName.trim()} onClick={saveCurrent}>保存</button>
+              </div>
+            </div>
+          )}
+        </div>
+        <button class="btn" onClick={copyUrl}>{copied ? 'コピーしました' : 'URL をコピー'}</button>
+      </div>
+
+      {snap.error && (
+        <div class="err">
+          {snap.error} <button class="btn link" onClick={() => store.setError(null)}>閉じる</button>
+        </div>
+      )}
+      {snap.truncated && <div class="err">未完了のタスクが多く、一部しか読み込めていません。フォルダなどで絞っても、読み込めていない分は出ません。</div>}
+      {state.closed && snap.closedLoaded && <div class="hint" style={{ padding: '4px 16px 0' }}>完了済みは、最近完了した 500 件までを読み込みます。</div>}
+
+      <div class="main">
+        {snap.loading && snap.tasks.length === 0 ? (
+          <div class="msg">読み込み中…</div>
+        ) : state.view === 'dash' ? (
+          <Dashboard data={snap} subject={state.dash} onSubject={(dash) => set({ dash })} onOpen={(task) => set({ task })} closedLoaded={snap.closedLoaded} />
+        ) : state.view === 'board' ? (
+          <Board tasks={filtered} scheme={scheme} data={snap} actions={store} showClosed={state.closed} onOpen={(task) => set({ task })} />
+        ) : (
+          <Calendar
+            scheme={scheme}
+            tasks={filtered}
+            data={snap}
+            actions={store}
+            mode={state.calMode}
+            date={state.date}
+            onNav={(date, calMode) => set({ date, calMode })}
+            onOpen={(task) => set({ task })}
+          />
+        )}
+      </div>
+
+      {opened && dialog !== 'new' && (
+        <TaskDialog
+          key={opened.id} task={opened} data={snap} actions={store} teamDomain={p.teamDomain}
+          onClose={() => set({ task: null })} onOpen={(task) => set({ task })}
+          onAddChild={(id) => { setNewParent(id); setDialog('new'); }}
+        />
+      )}
+      {dialog === 'new' && (
+        <TaskDialog
+          key={`new-${newParent ?? ''}`} task={null} defaultParent={newParent}
+          defaultProject={newParent ? snap.tasks.find((x) => x.id === newParent)?.project ?? '' : defaultProject}
+          data={snap} actions={store} teamDomain={p.teamDomain}
+          onClose={() => { setDialog(null); setNewParent(undefined); }} onOpen={(task) => { setDialog(null); setNewParent(undefined); set({ task }); }}
+        />
+      )}
+      {dialog === 'settings' && <Settings data={snap} actions={store} store={store} filtered={filtered} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}

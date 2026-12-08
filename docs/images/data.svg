@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN',Meiryo,sans-serif" font-size="14">
+  <rect width="960" height="470" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="bold" fill="#333">データはすべて Stock の中にあります（外部のサーバーや DB はありません）</text>
+
+  <!-- Stock -->
+  <rect x="24" y="56" width="620" height="390" rx="10" fill="#f4f6fb" stroke="#1d1f3b" stroke-width="2"/>
+  <text x="44" y="84" font-size="16" font-weight="bold" fill="#1d1f3b">Stock（いつも使っているチーム）</text>
+
+  <!-- task -->
+  <rect x="44" y="100" width="280" height="326" rx="8" fill="#fff" stroke="#4488c5" stroke-width="2"/>
+  <text x="60" y="126" font-weight="bold" fill="#333">ふつうのタスク（1 件ずつ）</text>
+  <text x="60" y="154" fill="#555">件名・期限・担当者・完了</text>
+  <text x="60" y="174" fill="#999" font-size="12">→ Stock のタスクそのまま</text>
+  <rect x="60" y="190" width="248" height="220" rx="6" fill="#fafafa" stroke="#ccc"/>
+  <text x="72" y="212" fill="#555" font-weight="bold">備考</text>
+  <text x="72" y="236" fill="#555">山田様には 12/11 の</text>
+  <text x="72" y="256" fill="#555">打ち合わせで確認します。</text>
+  <rect x="68" y="272" width="232" height="62" rx="4" fill="#fff6d6" stroke="#f0b400"/>
+  <text x="76" y="294" fill="#7a5a00" font-size="12" font-family="Menlo,monospace">[st:{"s":"doing","sd":"2026-</text>
+  <text x="76" y="312" fill="#7a5a00" font-size="12" font-family="Menlo,monospace">12-05","h":6,"p":"high",…}]</text>
+  <text x="72" y="356" fill="#7a5a00" font-size="12">↑ 拡張が足す最後の 1 行。</text>
+  <text x="72" y="374" fill="#7a5a00" font-size="12">状態・開始日・工数・優先度・</text>
+  <text x="72" y="392" fill="#7a5a00" font-size="12">プロジェクト・親タスクなど</text>
+
+  <!-- config -->
+  <rect x="344" y="100" width="280" height="150" rx="8" fill="#fff" stroke="#5eb5a6" stroke-width="2"/>
+  <text x="360" y="126" font-weight="bold" fill="#333">設定用のタスク（完了済み）</text>
+  <text x="360" y="152" fill="#555" font-size="13">【Stock Tasks 設定】</text>
+  <text x="360" y="172" fill="#555" font-size="13">消さないでください</text>
+  <text x="360" y="200" fill="#999" font-size="12">プロジェクトの一覧、使う項目、</text>
+  <text x="360" y="218" fill="#999" font-size="12">共通のステータスなど</text>
+  <text x="360" y="238" fill="#c0392b" font-size="12" font-weight="bold">※ 消すと設定が初期値に戻ります</text>
+
+  <rect x="344" y="270" width="280" height="156" rx="8" fill="#fff" stroke="#5eb5a6" stroke-width="2"/>
+  <text x="360" y="296" font-weight="bold" fill="#333">プロジェクトごとの設定用タスク</text>
+  <text x="360" y="322" fill="#555" font-size="13">【Stock Tasks 設定】プロジェクト</text>
+  <text x="360" y="342" fill="#555" font-size="13">「山田様邸 新築工事」消さないで…</text>
+  <text x="360" y="370" fill="#999" font-size="12">そのプロジェクトのステータス・</text>
+  <text x="360" y="388" fill="#999" font-size="12">優先度・カテゴリ・優先する部署</text>
+  <text x="360" y="412" fill="#999" font-size="12">（プロジェクト 1 つにつき 1 件）</text>
+
+  <!-- chrome -->
+  <rect x="676" y="56" width="260" height="180" rx="10" fill="#fffaf0" stroke="#f28b3c" stroke-width="2"/>
+  <text x="694" y="84" font-size="16" font-weight="bold" fill="#b35a00">自分の Chrome</text>
+  <text x="694" y="114" fill="#555">・保存したフィルター</text>
+  <text x="694" y="138" fill="#555">・動かすチームの指定</text>
+  <text x="694" y="162" fill="#555">・備考の「編集／表示」</text>
+  <text x="694" y="196" fill="#999" font-size="12">自分だけの好み。ほかの人には</text>
+  <text x="694" y="214" fill="#999" font-size="12">見えません</text>
+
+  <rect x="676" y="256" width="260" height="190" rx="10" fill="#f7f7f7" stroke="#999" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="694" y="284" font-size="16" font-weight="bold" fill="#555">拡張そのもの</text>
+  <text x="694" y="314" fill="#555">何も保存しません。</text>
+  <text x="694" y="344" fill="#555" font-size="13">Stock にログインしている</text>
+  <text x="694" y="364" fill="#555" font-size="13">本人として読み書きするだけで、</text>
+  <text x="694" y="384" fill="#555" font-size="13">パスワードなども持ちません。</text>
+  <text x="694" y="418" fill="#999" font-size="12">拡張を消しても、タスクは</text>
+  <text x="694" y="436" fill="#999" font-size="12">Stock に残ります</text>
+</svg>

@@ -1,0 +1,334 @@
+import { joinComment, resolveProject, splitComment, toTask } from './model/meta';
+import { changedOnly, mergeConfig, overwritten } from './model/merge';
+import { schemeOf, validScheme } from './model/scheme';
+import { ALL_FIELDS, DEFAULT_CONFIG, type Config, type Department, type Folder, type Member, type Scheme, type StockTask, type Task } from './model/types';
+import * as api from './stock/api';
+import type { Actions, Data, NewTask, TaskPatch } from './ui/common';
+
+/**
+ * チーム共有の設定も Stock の中に置く。ノートに付かない完了済みタスクの備考に JSON で持つ
+ * （備考の更新は通知も未読も出さない）。
+ * - 全体用の1件（CONFIG_TITLE）: プロジェクトの一覧、拡張項目を使うかどうか、プロジェクトなしのタスク用の一式
+ * - プロジェクトごとに1件（projectTitle）: そのプロジェクトのステータス・優先度・カテゴリ
+ */
+export const CONFIG_PREFIX = '【Stock Tasks 設定】';
+export const CONFIG_TITLE = `${CONFIG_PREFIX}消さないでください`;
+export const projectTitle = (name: string) => `${CONFIG_PREFIX}プロジェクト「${name}」消さないでください`;
+const MAX_OPEN = 3000;
+const MAX_CLOSED = 500;
+
+type Global = Omit<Config, 'schemes'>;
+const pick = (c: Scheme): Scheme => ({
+  statuses: c.statuses, priorities: c.priorities ?? [], categories: c.categories ?? [],
+  ...(Array.isArray(c.depts) && c.depts.length ? { depts: c.depts.filter((x) => typeof x === 'number') } : {}),
+});
+
+export function parseGlobal(comment: string | null): Global | null {
+  try {
+    const c = JSON.parse(comment ?? '');
+    if (c?.version === 2) {
+      if (!validScheme(c.base)) return null;
+      return { version: 2, projects: c.projects ?? [], fields: { ...ALL_FIELDS, ...c.fields }, base: pick(c.base) };
+    }
+    // 旧形式（1件に全部入っていた）。その一式を共通の一式として引き継ぐ
+    if (!validScheme(c)) return null;
+    return { version: 2, projects: c.projects ?? [], fields: ALL_FIELDS, base: pick(c) };
+  } catch {
+    return null;
+  }
+}
+
+export function parseProject(comment: string | null): { project: string; scheme: Scheme } | null {
+  try {
+    const c = JSON.parse(comment ?? '');
+    if (typeof c?.project !== 'string' || !validScheme(c)) return null;
+    return { project: c.project, scheme: pick(c) };
+  } catch {
+    return null;
+  }
+}
+
+export const globalJson = (c: Config) => JSON.stringify({ version: 2, projects: c.projects, fields: c.fields, base: c.base });
+export const projectJson = (c: Config, id: string) => JSON.stringify({ version: 1, project: id, ...pick(schemeOf(c, id)) });
+
+export interface Snapshot extends Data {
+  loading: boolean;
+  error: string | null;
+  /** 件数の上限で読み切れなかった */
+  truncated: boolean;
+  closedLoaded: boolean;
+}
+
+export class Store implements Actions {
+  private raw = new Map<number, StockTask>();
+  private configTask: StockTask | null = null;
+  private projectTasks = new Map<string, StockTask>();
+  private companyId = 0;
+  private listeners = new Set<() => void>();
+  /** タスクごとの書き込みの列。同じタスクへの書き込みは順に行う（読み直し→書き込みが重なると片方が消える） */
+  private queue = new Map<number, Promise<void>>();
+  /** 進行中の書き込みの数と、読み込みの世代。書き込み中に始まった・終わった読み込みの結果は捨てる */
+  private writing = 0;
+  private gen = 0;
+  snap: Snapshot = {
+    myId: 0, members: [], departments: [], folders: [], config: DEFAULT_CONFIG, tasks: [],
+    loading: true, error: null, truncated: false, closedLoaded: false,
+  };
+
+  constructor(private domain: string) {}
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(p: Partial<Snapshot>) {
+    this.snap = { ...this.snap, ...p };
+    this.listeners.forEach((f) => f());
+  }
+
+  private rebuild(p: Partial<Snapshot> = {}) {
+    const config = p.config ?? this.snap.config;
+    const tasks = [...this.raw.values()].map((t) => toTask(t, config));
+    this.set({ ...p, tasks });
+  }
+
+  private fail(e: unknown) {
+    this.set({ loading: false, error: e instanceof Error ? e.message : String(e) });
+  }
+
+  setError(error: string | null) {
+    this.set({ error });
+  }
+
+  async init(withClosed: boolean): Promise<void> {
+    try {
+      if (!this.companyId) this.companyId = await api.findCompanyId(this.domain);
+      const [{ members, myId }, folders, departments] = await Promise.all([
+        api.fetchMembers(this.companyId),
+        api.fetchFolders(this.companyId).catch((): Folder[] => []),
+        // 部署を使っていないチーム・読めないときは、部署なしで動かす
+        api.fetchDepartments(this.companyId).catch((): Department[] => []),
+      ]);
+      this.set({ members, myId, folders, departments });
+      await this.reload(withClosed);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private async loadConfig(): Promise<Config> {
+    const found: StockTask[] = [];
+    for (const st of ['close', 'open'] as const) {
+      const r = await api.fetchTasks(this.companyId, st, 100, { q: CONFIG_PREFIX });
+      found.push(...r.tasks.filter((t) => t.title.startsWith(CONFIG_PREFIX) && !t.stock_id));
+    }
+    // 同時に作られて複数あるときは、いちばん古いものを全員が使う
+    found.sort((a, b) => a.id - b.id);
+    let global: Global | null = null;
+    this.configTask = null;
+    this.projectTasks.clear();
+    const schemes: Record<string, Scheme> = {};
+    for (const t of found) {
+      if (t.title === CONFIG_TITLE) {
+        const g: Global | null = global ? null : parseGlobal(t.comment);
+        if (g) {
+          global = g;
+          this.configTask = t;
+        }
+        continue;
+      }
+      const p = parseProject(t.comment);
+      if (p && !this.projectTasks.has(p.project)) {
+        this.projectTasks.set(p.project, t);
+        schemes[p.project] = p.scheme;
+      }
+    }
+    if (!global) return DEFAULT_CONFIG;
+    // 一覧から消されたプロジェクトの一式は使わない
+    const live = Object.fromEntries(global.projects.filter((p) => schemes[p.id]).map((p) => [p.id, schemes[p.id]]));
+    return { ...global, schemes: live };
+  }
+
+  /** silent は、裏での定期的な取り込み。読み込み中の表示を出さず、失敗しても黙って次を待つ */
+  async reload(withClosed = this.snap.closedLoaded, silent = false): Promise<void> {
+    if (silent && (this.writing > 0 || this.snap.loading)) return;
+    const gen = ++this.gen;
+    if (!silent) this.set({ loading: true, error: null });
+    try {
+      const [config, open, closed] = await Promise.all([
+        this.loadConfig(),
+        api.fetchTasks(this.companyId, 'open', MAX_OPEN),
+        withClosed ? api.fetchTasks(this.companyId, 'close', MAX_CLOSED) : Promise.resolve(null),
+      ]);
+      // 読んでいる間に書き込みや別の読み込みが始まっていたら、古い内容で上書きしない
+      if (silent && (gen !== this.gen || this.writing > 0)) return;
+      this.raw.clear();
+      for (const t of [...open.tasks, ...(closed?.tasks ?? [])]) {
+        if (!(t.title.startsWith(CONFIG_PREFIX) && !t.stock_id)) this.raw.set(t.id, t);
+      }
+      this.rebuild({ config, loading: false, truncated: open.truncated, closedLoaded: withClosed });
+    } catch (e) {
+      if (!silent) this.fail(e);
+    }
+  }
+
+  /** 標準のタスク画面に欄を出すとき用。タスク一覧は読まず、設定だけ読む。 */
+  async configOnly(): Promise<Config> {
+    if (!this.companyId) this.companyId = await api.findCompanyId(this.domain);
+    const config = await this.loadConfig();
+    this.set({ config });
+    return config;
+  }
+
+  searchNotes(q: string): Promise<api.NoteHit[]> {
+    return api.searchNotes(this.companyId, q.trim().split(/[\s　]+/).filter(Boolean));
+  }
+
+  searchMessages(q: string, page: number): Promise<api.MessageHit[]> {
+    return api.searchMessages(this.companyId, q.trim(), page);
+  }
+
+  async ensureClosed(): Promise<void> {
+    if (!this.snap.closedLoaded && !this.snap.loading) await this.reload(true);
+  }
+
+  update(id: number, patch: TaskPatch, base?: Task): Promise<void> {
+    const run = (this.queue.get(id) ?? Promise.resolve()).catch(() => {}).then(() => this.updateNow(id, patch, base));
+    const tail = run.catch(() => {}).then(() => {
+      if (this.queue.get(id) === tail) this.queue.delete(id);
+    });
+    this.queue.set(id, tail);
+    return run;
+  }
+
+  private async updateNow(id: number, given: TaskPatch, base?: Task): Promise<void> {
+    const before = this.raw.get(id);
+    if (!before) return;
+    this.writing++;
+    this.gen++;
+    try {
+      const config = this.snap.config;
+      // 他の人が書き換えているかもしれないので、書く直前に読み直す
+      const cur = await api.fetchTask(id);
+      const { note, meta } = splitComment(cur.comment);
+      // 編集画面を開いたときから変えた項目だけを書く。開いている間に他の人が変えた別の項目は、そのまま残る
+      const patch = base ? changedOnly(given, base) : given;
+      const clash = base ? overwritten(patch, base, toTask(cur, config)) : [];
+      const w: api.TaskWrite = {};
+      const nextMeta = { ...meta, ...patch.meta };
+
+      if (patch.status !== undefined) {
+        // ステータスは、タスクのプロジェクトの一式から探す
+        const def = schemeOf(config, resolveProject(nextMeta, config)).statuses.find((s) => s.id === patch.status);
+        if (!def) throw new Error('このタスクのプロジェクトには無いステータスです。プロジェクトで絞り込むか、設定でステータスを足してください。');
+        const want = def.closed ? 'close' : 'open';
+        if (want !== cur.status) {
+          if (cur.task_repeat_group_id) {
+            throw new Error('繰り返しタスクの完了・再開は、Stock のタスク画面で行ってください（どの回まで変えるかを選ぶ必要があるため）。');
+          }
+          w.status = want;
+        }
+        nextMeta.status = def.id;
+      }
+      if (patch.title !== undefined && patch.title !== cur.title) w.title = patch.title;
+      if (patch.deadline !== undefined && (patch.deadline || null) !== (cur.deadline || null)) w.deadline = patch.deadline;
+      if (patch.ownerIds !== undefined) {
+        const a = [...patch.ownerIds].sort().join(',');
+        const b = (cur.owners ?? []).map((o) => o.id).sort().join(',');
+        if (a !== b) w.owners = patch.ownerIds.map((x) => ({ id: x }));
+      }
+      if (patch.stockId !== undefined && patch.stockId !== cur.stock_id) w.to_stock_id = patch.stockId;
+      const comment = joinComment(patch.note ?? note, nextMeta);
+      if (comment !== (cur.comment ?? '')) w.comment = comment;
+
+      if (Object.keys(w).length === 0) {
+        this.raw.set(id, { ...cur, stock: cur.stock ?? before.stock });
+        this.rebuild();
+        return;
+      }
+      // 先に画面へ反映する
+      this.raw.set(id, {
+        ...cur, ...w, comment: w.comment ?? cur.comment, deadline: w.deadline === undefined ? cur.deadline : w.deadline,
+        owners: w.owners ?? cur.owners, stock: cur.stock ?? before.stock,
+      } as StockTask);
+      this.rebuild({ error: null });
+      let saved = await api.updateTask(cur, w);
+      // ノートを付け替えたときは、ノートの題名・フォルダと、Stock 側で外れた担当者を読み直す
+      if (w.to_stock_id) saved = await api.fetchTask(id);
+      this.raw.set(id, { ...saved, stock: saved.stock ?? (w.to_stock_id ? null : before.stock) });
+      this.rebuild(clash.length ? { error: `「${saved.title}」の${clash.join('・')}は、編集中に他の人も変えていました。あなたの内容で保存しています。` } : {});
+    } catch (e) {
+      this.raw.set(id, before);
+      this.rebuild();
+      this.fail(e);
+      throw e;
+    } finally {
+      this.writing--;
+    }
+  }
+
+  async create(t: NewTask): Promise<void> {
+    await this.createMany([t]);
+    await this.reload();
+  }
+
+  /** 取り込み用。1件ずつ順に作る（Stock 側に一括作成の API は無い）。 */
+  async createMany(list: NewTask[], onProgress?: (done: number) => void): Promise<void> {
+    const config = this.snap.config;
+    let done = 0;
+    for (const t of list) {
+      const statuses = schemeOf(config, resolveProject(t.meta, config)).statuses;
+      const def = statuses.find((s) => s.id === t.status) ?? statuses[0];
+      await api.createTask(this.companyId, {
+        title: t.title,
+        comment: joinComment(t.note, { ...t.meta, status: def.id }),
+        status: def.closed ? 'close' : 'open',
+        deadline: t.deadline,
+        owners: t.ownerIds.map((id) => ({ id })),
+        requester_id: this.snap.myId,
+        ...(t.stockId ? { stock_id: t.stockId } : {}),
+      });
+      onProgress?.(++done);
+    }
+  }
+
+  async saveConfig(mine: Config, base?: Config): Promise<void> {
+    this.writing++;
+    this.gen++;
+    try {
+      // 直前に読み直し、他の人が先に作っていればそれを更新する。
+      // 設定画面を開いた後に他の人が変えた所は、自分が変えていなければ残す
+      const theirs = await this.loadConfig();
+      const c = base && this.configTask ? mergeConfig(base, mine, theirs) : mine;
+      const make = (title: string, comment: string) =>
+        api.createTask(this.companyId, { title, comment, status: 'close', deadline: null, owners: [], requester_id: this.snap.myId });
+      // プロジェクトごとの設定（1プロジェクト1タスク）
+      for (const p of c.projects) {
+        const title = projectTitle(p.name);
+        const comment = projectJson(c, p.id);
+        const cur = this.projectTasks.get(p.id);
+        if (!cur) await make(title, comment);
+        else if (cur.comment !== comment || cur.title !== title) await api.updateTask(cur, { comment, title });
+      }
+      // 全体の設定
+      const comment = globalJson(c);
+      if (!this.configTask) await make(CONFIG_TITLE, comment);
+      else if (this.configTask.comment !== comment) await api.updateTask(this.configTask, { comment });
+      await this.reload();
+    } catch (e) {
+      this.fail(e);
+      throw e;
+    } finally {
+      this.writing--;
+    }
+  }
+
+  memberMap(): Map<number, Member> {
+    return new Map(this.snap.members.map((m) => [m.id, m]));
+  }
+
+  visibleTasks(): Task[] {
+    return this.snap.tasks;
+  }
+}

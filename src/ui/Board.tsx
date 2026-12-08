@@ -1,0 +1,167 @@
+import { useState, useMemo } from 'preact/hooks';
+import { ymd } from '../model/dates';
+import { planInsert, sortColumn } from '../model/order';
+import { schemeOf } from '../model/scheme';
+import type { Scheme, Task } from '../model/types';
+import { Avatar, byId, fmtH, isLate, taskLinks, type Actions, type Data } from './common';
+
+// ドラッグ中のタスク（dragover では dataTransfer の中身を読めないので、ここに持つ）
+let dragging = 0;
+
+/** 親子の表示用。親の件名と、子の数（完了／全体）。一覧に無い（完了済みで読み込んでいない）ものは数えない */
+export interface Family { parentTitle: Map<number, string>; kids: Map<number, { all: number; done: number }> }
+export function familyOf(tasks: Task[]): Family {
+  const title = new Map(tasks.map((x) => [x.id, x.title]));
+  const parentTitle = new Map<number, string>();
+  const kids = new Map<number, { all: number; done: number }>();
+  for (const x of tasks) {
+    const pa = x.meta.parent;
+    if (!pa) continue;
+    parentTitle.set(x.id, title.get(pa) ?? `#${pa}`);
+    const k = kids.get(pa) ?? { all: 0, done: 0 };
+    k.all++;
+    if (x.stockStatus === 'close') k.done++;
+    kids.set(pa, k);
+  }
+  return { parentTitle, kids };
+}
+
+export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; onOpen: (id: number) => void; mark?: 'before' | 'after'; family?: Family }) {
+  const [drag, setDrag] = useState(false);
+  const members = byId(data.members);
+  const scheme = schemeOf(data.config, t.project);
+  const f = data.config.fields;
+  const prio = f.prio ? scheme.priorities.find((p) => p.id === t.meta.prio) : undefined;
+  const proj = data.config.projects.find((p) => p.id === t.project);
+  const cats = f.cats ? scheme.categories.filter((c) => (t.meta.cats ?? []).includes(c.id)) : [];
+  const late = isLate(t, ymd(new Date()));
+  const links = taskLinks(t);
+  return (
+    <div
+      class={`card${drag ? ' drag' : ''}${mark ? ` ins-${mark}` : ''}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer!.setData('text/plain', String(t.id));
+        e.dataTransfer!.effectAllowed = 'move';
+        dragging = t.id;
+        setDrag(true);
+      }}
+      onDragEnd={() => {
+        dragging = 0;
+        setDrag(false);
+      }}
+      onClick={() => onOpen(t.id)}
+    >
+      <div class="top">
+        <span>{t.meta.src ?? `#${t.id}`}</span>
+        {t.starred && <span class="star">★</span>}
+        {t.repeating && <span title="繰り返しタスク">↻</span>}
+        {links.note && <a class="jump" href={links.note} target="_blank" rel="noreferrer" draggable={false} title={`ノートを開く: ${t.stockTitle ?? ''}`} onClick={(e) => e.stopPropagation()}>📄</a>}
+        {links.chat && <a class="jump" href={links.chat} target="_blank" rel="noreferrer" draggable={false} title="グループメッセージを開く" onClick={(e) => e.stopPropagation()}>💬</a>}
+        <span class="grow" />
+        {prio && <span class="prio" style={{ color: prio.color }} title={`優先度: ${prio.name}`}>{prio.name}</span>}
+      </div>
+      <div class="ttl">{t.title}</div>
+      {family?.parentTitle.has(t.id) && <div class="fam" title="親タスク">↳ {family.parentTitle.get(t.id)}</div>}
+      {family?.kids.has(t.id) && <div class="fam" title="子タスク（完了 / 全体）">子タスク {family.kids.get(t.id)!.done} / {family.kids.get(t.id)!.all}</div>}
+      <div class="btm">
+        {t.ownerIds.map((id) => <Avatar key={id} m={members.get(id)} />)}
+        {proj && <span class="tag proj" style={{ color: proj.color, borderColor: proj.color }} title={`プロジェクト: ${proj.name}`}>{proj.name}</span>}
+        {cats.map((c) => <span key={c.id} class="tag" style={{ background: c.color }}>{c.name}</span>)}
+        <span class="grow" />
+        {f.est && t.meta.est != null && <span title="予定工数">{fmtH(t.meta.est)}h</span>}
+        {t.deadline && <span class={`due${late ? ' late' : ''}`}>{late ? '🔥 ' : ''}{t.deadline.slice(5).replace('-', '/')}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: Actions; showClosed: boolean; onOpen: (id: number) => void }) {
+  // ドラッグ中の差し込み位置（列と、その列の何番目の前か）
+  const [over, setOver] = useState<{ col: string; index: number } | null>(null);
+  const family = useMemo(() => familyOf(p.data.tasks), [p.data.tasks]);
+  const cols = p.scheme.statuses.filter((s) => p.showClosed || !s.closed);
+
+  /** マウスの高さから、列の何番目に入れるかを決める。動かしているカード自身は数えない。 */
+  const indexAt = (e: DragEvent, list: Task[], dragId: number): number => {
+    const cards = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.card')];
+    let index = 0;
+    for (let i = 0; i < cards.length; i++) {
+      if (list[i]?.id === dragId) continue;
+      const r = cards[i].getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) break;
+      index++;
+    }
+    return index;
+  };
+
+  const drop = async (statusId: string, list: Task[], index: number, id: number) => {
+    const t = p.tasks.find((x) => x.id === id);
+    if (!t) return;
+    const column = list.filter((x) => x.id !== id);
+    const writes = planInsert(column, index, id);
+    // 位置が変わらないなら何も書かない
+    const now = list.findIndex((x) => x.id === id);
+    if (t.status === statusId && now === index && writes.length === 1 && t.meta.rank != null) return;
+    try {
+      for (const w of writes) {
+        await p.actions.update(w.id, w.id === id ? { status: statusId, meta: { rank: w.rank } } : { meta: { rank: w.rank } });
+      }
+    } catch {
+      /* エラーは画面上部に出る */
+    }
+  };
+
+  return (
+    <div class="board">
+      {cols.map((s) => {
+        const list = sortColumn(p.tasks.filter((t) => t.status === s.id));
+        const hours = list.reduce((sum, t) => sum + (t.meta.est ?? 0), 0);
+        const mark = over?.col === s.id ? over.index : -1;
+        let shown = 0;
+        const others = list.filter((t) => t.id !== dragging).length;
+        return (
+          <section
+            key={s.id}
+            class={`col${over?.col === s.id ? ' over' : ''}`}
+            onDragEnter={(e) => e.preventDefault()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer!.dropEffect = 'move';
+              const index = indexAt(e, list, dragging);
+              setOver((o) => (o && o.col === s.id && o.index === index ? o : { col: s.id, index }));
+            }}
+            onDragLeave={(e) => {
+              if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOver(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const index = indexAt(e, list, dragging);
+              setOver(null);
+              void drop(s.id, list, index, Number(e.dataTransfer!.getData('text/plain')));
+            }}
+          >
+            <header>
+              <span class="pill" style={{ background: s.color }}>{s.name}</span>
+              <span class="n">{list.length}</span>
+              {hours > 0 && <span class="h">予定 {fmtH(hours)}h</span>}
+            </header>
+            <div class="cards">
+              {list.map((t) => {
+                // 差し込み位置は、要素を足さずにカードの縁の線で示す
+                // （ドラッグ中に並びがずれると、ブラウザが落とす先を見失う）
+                let m: 'before' | 'after' | undefined;
+                if (t.id !== dragging) {
+                  if (shown === mark) m = 'before';
+                  else if (shown === others - 1 && mark >= others) m = 'after';
+                  shown++;
+                }
+                return <Card key={t.id} t={t} data={p.data} onOpen={p.onOpen} mark={m} family={family} />;
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

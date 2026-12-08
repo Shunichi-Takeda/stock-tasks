@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Stock Tasks デモ（架空のデータ）</title>
+<style>
+  body { margin: 0; font: 13px/1.5 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif; }
+  .fakehead { position: fixed; inset: 0 0 auto 0; height: 50px; background: #1d1f3b; color: #fff; display: flex; align-items: center; padding: 0 16px; gap: 24px; }
+  .fakehead b { font-size: 20px; }
+  .fakehead .search { background: #fff; border-radius: 4px; width: 320px; height: 28px; color: #aaa; padding: 4px 10px; box-sizing: border-box; }
+  .fakehead .grow { flex: 1; }
+  .fakehead .item { font-size: 10px; text-align: center; opacity: .9; }
+  .fakehead .item.on { color: #ffd54a; }
+</style>
+</head>
+<body>
+<div class="fakehead">
+  <b>▣ Stock</b><div class="search">キーワード・タグで検索</div><div class="grow"></div>
+  <div class="item on">▥<br>タスクボード</div><div class="item">☑<br>タスク一覧</div><div class="item">✉<br>メッセージ</div><div class="item">👥<br>メンバー管理</div><div class="item">☰<br>設定</div>
+</div>
+<script type="module" src="./demo.tsx"></script>
+</body>
+</html>

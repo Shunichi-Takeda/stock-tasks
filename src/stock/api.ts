@@ -1,0 +1,202 @@
+import type { Department, Folder, Member, StockTask } from '../model/types';
+
+/**
+ * Stock の Web 画面と同じ内部 API を、ログイン中の本人として呼ぶ。
+ * 認証情報は Stock の画面が localStorage に置いたものをその場で読むだけで、拡張側には保存しない。
+ */
+const WINDOW_ID = `stock-tasks-${Math.random().toString(36).slice(2)}`;
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function base(): string {
+  return location.hostname === 'stg.stock-app.jp'
+    ? 'https://api-stg.stock-app.jp/api/v2'
+    : 'https://api.stock-app.jp/api/v2';
+}
+
+/** 検索は重いので、Stock の画面と同じく検索用のサーバーに投げる */
+function searchBase(): string {
+  return location.hostname === 'stg.stock-app.jp'
+    ? 'https://search-stg.stock-app.jp/api/v2'
+    : 'https://search.stock-app.jp/api/v2';
+}
+
+function authHeaders(): Record<string, string> {
+  const g = (k: string) => localStorage.getItem(k) ?? '';
+  const h = { uid: g('uid'), client: g('client'), 'access-token': g('accessToken'), 'token-type': g('tokenType'), expiry: g('expiry') };
+  if (!h.uid || !h.client || !h['access-token']) throw new ApiError(401, 'Stock にログインしていません。');
+  return h;
+}
+
+export const myUid = () => localStorage.getItem('uid') ?? '';
+
+type Query = Record<string, string | number | boolean | (string | number)[] | undefined>;
+
+async function call<T>(method: string, path: string, opt: { query?: Query; body?: unknown; search?: boolean } = {}): Promise<T> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(opt.query ?? {})) {
+    if (v === undefined) continue;
+    if (Array.isArray(v)) v.forEach((x) => qs.append(`${k}[]`, String(x)));
+    else qs.append(k, String(v));
+  }
+  const q = qs.toString();
+  const res = await fetch(`${opt.search ? searchBase() : base()}${path}${q ? `?${q}` : ''}`, {
+    method,
+    headers: {
+      ...authHeaders(),
+      'Window-Id': WINDOW_ID,
+      'Stock-Platform': 'web',
+      ...(opt.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: opt.body !== undefined ? JSON.stringify(opt.body) : undefined,
+  });
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const j = await res.json();
+      detail = j?.error ?? j?.message ?? j?.errors?.join?.(' ') ?? '';
+    } catch {
+      /* 本文なし */
+    }
+    throw new ApiError(res.status, `Stock の API がエラーを返しました（${res.status}）${detail ? `: ${detail}` : ''}`);
+  }
+  return (await res.json()) as T;
+}
+
+export async function findCompanyId(domain: string): Promise<number> {
+  const r = await call<{ companies: { id: number; domain: string }[] }>('GET', '/companies.json');
+  const c = r.companies.find((x) => x.domain === domain);
+  if (!c) throw new ApiError(404, `チーム「${domain}」が見つかりません。`);
+  return c.id;
+}
+
+export async function fetchMembers(companyId: number): Promise<{ members: Member[]; myId: number }> {
+  const r = await call<{
+    company: { joins: { user_id: number; department_id?: number | null; user?: { id: number; email?: string; name?: string; avatar_url?: string | null } }[] };
+  }>('GET', `/companies/${companyId}.json`);
+  const uid = myUid();
+  let myId = 0;
+  const members: Member[] = [];
+  for (const j of r.company.joins ?? []) {
+    if (!j.user) continue;
+    if (j.user.email === uid) myId = j.user.id;
+    members.push({ id: j.user.id, name: j.user.name ?? `#${j.user.id}`, avatarUrl: j.user.avatar_url ?? null, deptId: j.department_id ?? null });
+  }
+  members.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  return { members, myId };
+}
+
+/** チームの部署。Stock の設定画面の並び順で返す。 */
+export async function fetchDepartments(companyId: number): Promise<Department[]> {
+  const r = await call<{ departments: { id: number; name: string; index?: number }[] }>('GET', `/companies/${companyId}/departments.json`);
+  return [...(r.departments ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => ({ id: d.id, name: d.name }));
+}
+
+export async function fetchFolders(companyId: number): Promise<Folder[]> {
+  const out: Folder[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const r = await call<{ groups: { id: number; name: string; archived_at?: string | null }[]; has_next_page: boolean }>(
+      'GET',
+      `/companies/${companyId}/groups/groups_by_page.json`,
+      { query: { page } },
+    );
+    for (const g of r.groups ?? []) if (!g.archived_at) out.push({ id: g.id, name: g.name });
+    if (!r.has_next_page) break;
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+}
+
+/**
+ * 一覧 API は offset が無く「先頭から 50 + 50×more_count 件」を返す。
+ * 上限いっぱい返ってきたら枠を倍にして取り直し、max 件で打ち切る。
+ */
+export async function fetchTasks(
+  companyId: number,
+  status: 'open' | 'close',
+  max: number,
+  extra: Query = {},
+): Promise<{ tasks: StockTask[]; truncated: boolean }> {
+  let more = Math.min(9, Math.ceil(max / 50) - 1);
+  for (;;) {
+    const limit = 50 + 50 * more;
+    const r = await call<{ tasks: StockTask[] }>('GET', `/companies/${companyId}/tasks.json`, {
+      query: { search_type: 'all', status: [status], more_count: more, ...extra },
+    });
+    const tasks = r.tasks ?? [];
+    if (tasks.length < limit) return { tasks, truncated: false };
+    if (limit >= max) return { tasks, truncated: true };
+    more = Math.min(Math.ceil(max / 50) - 1, more * 2 + 1);
+  }
+}
+
+export async function fetchTask(id: number): Promise<StockTask> {
+  return (await call<{ task: StockTask }>('GET', `/tasks/${id}.json`)).task;
+}
+
+export interface TaskWrite {
+  title?: string;
+  comment?: string;
+  deadline?: string | null;
+  status?: 'open' | 'close';
+  owners?: { id: number }[];
+  /** 紐づけるノート（付け替え）。外すことはできない。ノートのフォルダに居ない担当者・依頼者は、Stock 側で外れる */
+  to_stock_id?: number;
+}
+
+/**
+ * deadline_time_zone は必ず今の値を送り返す（省くとサーバーが本人のタイムゾーンで上書きする）。
+ * 備考だけの更新なら、Stock 側の通知・未読・チャット投稿は起きない。
+ */
+export async function updateTask(current: StockTask, w: TaskWrite): Promise<StockTask> {
+  const body: Record<string, unknown> = { ...w };
+  const tz = current.deadline_time_zone;
+  if (tz) body.deadline_time_zone = tz;
+  return (await call<{ task: StockTask }>('PUT', `/tasks/${current.id}.json`, { body })).task;
+}
+
+export async function createTask(
+  companyId: number,
+  w: Required<Pick<TaskWrite, 'title' | 'comment' | 'status'>> & {
+    deadline: string | null;
+    owners: { id: number }[];
+    requester_id: number;
+    stock_id?: number;
+  },
+): Promise<void> {
+  await call<unknown>('POST', `/companies/${companyId}/tasks.json`, { body: w });
+}
+
+export interface NoteHit { id: number; groupId: number; title: string; updatedAt: string }
+export interface MessageHit { id: number; chatGroupId: number; groupName: string; userId: number; text: string; createdAt: string }
+
+/** ノートを題名で探す（アーカイブ済みは除く）。先頭 20 件 */
+export async function searchNotes(companyId: number, words: string[]): Promise<NoteHit[]> {
+  const r = await call<{ stocks: { id: number; group_id: number; title: string; updated_at: string }[] }>(
+    'GET', `/companies/${companyId}/stocks/search.json`,
+    { search: true, query: { q: words, with_group_data: 0, page_index: 0, type: 'title', is_archived: 'active' } },
+  );
+  return (r.stocks ?? []).map((s) => ({ id: s.id, groupId: s.group_id, title: s.title || '（無題）', updatedAt: s.updated_at }));
+}
+
+/**
+ * メッセージを本文で探す。ノートに付いていないメッセージ（グループメッセージ・DM）だけを返す。
+ * page は 0 が直近1か月、1 がその前の1か月…（Stock の検索の区切り）。
+ */
+export async function searchMessages(companyId: number, word: string, page: number): Promise<MessageHit[]> {
+  const r = await call<{
+    chats: {
+      id: number; user_id: number; chat_group_id: number; message: string; created_at: string; task_id: number | null;
+      chat_group_name?: string | null; chat_group?: { stock_id: number | null; name?: string | null } | null;
+    }[];
+  }>('GET', `/companies/${companyId}/chats/search_with_period.json`, { search: true, query: { search_word: word, page_index: page } });
+  return (r.chats ?? [])
+    .filter((c) => !c.chat_group?.stock_id && !c.task_id)
+    .map((c) => ({
+      id: c.id, chatGroupId: c.chat_group_id, groupName: c.chat_group?.name || c.chat_group_name || 'メッセージ',
+      userId: c.user_id, text: c.message ?? '', createdAt: c.created_at,
+    }));
+}
