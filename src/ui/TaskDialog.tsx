@@ -3,6 +3,7 @@ import { SearchPick } from './Pick';
 import type { MessageHit, NoteHit } from '../stock/api';
 import { useState } from 'preact/hooks';
 import { resolveStatus } from '../model/meta';
+import { ymd } from '../model/dates';
 import { schemeOf } from '../model/scheme';
 import type { Task } from '../model/types';
 import { groupMembers } from '../model/members';
@@ -23,7 +24,8 @@ export function TaskDialog(p: {
   const f = cfg.fields;
   const [status, setStatus] = useState(t?.status ?? schemeOf(cfg, p.defaultProject || null).statuses[0].id);
   const [deadline, setDeadline] = useState(t?.deadline ?? '');
-  const [start, setStart] = useState(t?.meta.start ?? '');
+  // 新しいタスクの開始日は、今日を入れておく（要らなければ消せる）
+  const [start, setStart] = useState(t ? t.meta.start ?? '' : ymd(new Date()));
   const [est, setEst] = useState(t?.meta.est != null ? String(t.meta.est) : '');
   const [act, setAct] = useState(t?.meta.act != null ? String(t.meta.act) : '');
   const [prio, setPrio] = useState(t?.meta.prio ?? '');
