@@ -258,4 +258,13 @@ table.pv td:not(:nth-child(2)) { white-space: nowrap; }
 .calpick { height: 28px; border: 1px solid transparent; border-radius: 4px; background: transparent; font: inherit; font-size: 15px; font-weight: 700; padding: 0 4px; cursor: pointer; }
 .calpick:hover, .calpick:focus { border-color: #ccc; background: #fff; }
 .calpick.small { font-size: 12px; font-weight: 400; border-color: #ccc; background: #fff; }
+.form .sep { grid-column: 1 / 5; border-top: 1px solid #eee; margin: 2px 0; }
+.form input.title { font-size: 15px; padding: 6px 10px; }
+.form input.date { max-width: 170px; }
+.form .duebox input.date { flex: 1; min-width: 0; max-width: 160px; }
+.form select.short { max-width: 170px; }
+.form .hours { display: flex; gap: 20px; align-items: center; }
+.form .hours label { display: inline-flex; align-items: center; gap: 6px; color: #555; }
+.form .hours input { width: 84px; }
+.form .chosen { min-height: 28px; align-items: center; flex-wrap: wrap; }
 `;

@@ -59,6 +59,10 @@ export function TaskDialog(p: {
   const [err, setErr] = useState('');
   // ノートの付け替えと、関連するメッセージ（どちらも、探して候補から選ぶ）
   const [pickedNote, setPickedNote] = useState<NoteHit | null>(null);
+  // 選んであるものを変えるときだけ、探す欄を出す（ふだんは 1 行で済ませる）
+  const [noteEdit, setNoteEdit] = useState(false);
+  const [chatEdit, setChatEdit] = useState(false);
+  const [parentEdit, setParentEdit] = useState(false);
   const [chat, setChat] = useState<{ group: number; msg?: number; text?: string } | null>(
     t?.meta.chat ? { group: t.meta.chat, msg: t.meta.chatMsg, text: t.meta.chatText } : null,
   );
@@ -98,6 +102,9 @@ export function TaskDialog(p: {
   const save = async () => {
     if (!title.trim()) return setErr('件名を入れてください。');
     if (f.start && start && deadline && start > deadline) return setErr('開始日が期限日より後になっています。');
+    // 親子は 1 段まで（一覧が古くて選べてしまった場合も、ここで止める）
+    if (parent && children.length > 0) return setErr('子タスクを持つタスクは、ほかのタスクの子にできません（親子は 1 段まで）。');
+    if (parent && tasksById.get(parent)?.meta.parent) return setErr('子タスクを親にすることはできません（親子は 1 段まで）。');
     const stockId = pickedNote?.id;
     setBusy(true);
     setErr('');
@@ -116,7 +123,7 @@ export function TaskDialog(p: {
       if (t) {
         await p.actions.update(t.id, { title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, meta, ...(stockId ? { stockId } : {}) }, openedAs);
       } else {
-        await p.actions.create({ title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, meta, stockId: null });
+        await p.actions.create({ title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, meta, stockId: stockId ?? null });
       }
       p.onClose();
     } catch (e) {
@@ -153,48 +160,102 @@ export function TaskDialog(p: {
     >
       {err && <div class="err" style={{ margin: '0 0 12px' }}>{err}</div>}
       <div class="form">
+        {/* 1. 何のタスクか（件名と、もとになったノート・メッセージ）。Stock 標準のタスク画面と同じく、ノートを上に置く */}
         <label>件名</label>
-        <input class="wide" type="text" value={title} onInput={(e) => setTitle(e.currentTarget.value)} autofocus />
+        <input class="wide title" type="text" value={title} placeholder="何をするか" onInput={(e) => setTitle(e.currentTarget.value)} autofocus />
 
-        {cfg.projects.length > 0 && (
+        <label>ノート</label>
+        <div class="wide">
+          {pickedNote ? (
+            <div class="chosen">
+              <span>→ {pickedNote.title}</span>
+              <button type="button" class="btn link" onClick={() => setPickedNote(null)}>やめる</button>
+            </div>
+          ) : stockUrl ? (
+            <div class="chosen">
+              <a href={stockUrl} target="_blank" rel="noreferrer">{t!.stockTitle ?? 'ノートを開く'} ↗</a>
+              {!noteEdit && <button type="button" class="btn link" onClick={() => setNoteEdit(true)}>変更</button>}
+            </div>
+          ) : null}
+          {!pickedNote && (!stockUrl || noteEdit) && (
+            <SearchPick<NoteHit>
+              placeholder={stockUrl ? '別のノートに付け替えるときは、題名で探す' : 'ノートに付けるときは、題名で探す（付けなくても構いません）'}
+              delay={500} min={2} search={(q) => p.actions.searchNotes(q)} onPick={(n) => { setPickedNote(n); setNoteEdit(false); }}
+              row={(n) => <>{n.title} <span class="hint">{p.data.folders.find((x) => x.id === n.groupId)?.name ?? ''}　{n.updatedAt.slice(0, 10)}</span></>}
+            />
+          )}
+          {pickedNote && (
+            <div class="hint">保存するとこのノートに紐づきます（後から外すことはできません。別のノートへの付け替えはできます）。ノートのフォルダに居ない担当者・依頼者は外れます。</div>
+          )}
+        </div>
+
+        {(chat || (!t?.stockId && !pickedNote)) && (
           <>
-            <label>プロジェクト</label>
-            <select class="wide" value={proj} onChange={(e) => changeProject(e.currentTarget.value)}>
-              <option value="">（なし）</option>
-              {cfg.projects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <label>メッセージ</label>
+            <div class="wide">
+              {chat && (
+                <div class="chosen">
+                  <a href={chatUrl!} target="_blank" rel="noreferrer">{chat.msg && chat.text ? `「${chat.text}」` : chat.text || 'メッセージを開く'} ↗</a>
+                  {!chatEdit && <button type="button" class="btn link" onClick={() => setChatEdit(true)}>変更</button>}
+                  <button type="button" class="btn link" onClick={() => { setChat(null); setChatEdit(false); }}>外す</button>
+                </div>
+              )}
+              {(!chat || chatEdit) && (
+                <SearchPick<MessageHit | NamedGroup>
+                  placeholder={chat ? '別のものにするときは、グループ名か、本文の言葉で探す' : 'ノートに付けないときは、メッセージグループの名前か、本文の言葉で探す'}
+                  delay={800} min={2} onFocus={loadGroups}
+                  instant={(q) => filterGroups(groups, q, p.data.members, p.data.myId)}
+                  search={(q, page) => p.actions.searchMessages(q, page)} more="さらに前の 1 か月を探す"
+                  onPick={(m) => {
+                    setChatEdit(false);
+                    if ('chatGroupId' in m) setChat({ group: m.chatGroupId, msg: m.id, text: m.text.replace(/\s+/g, ' ').slice(0, 40) });
+                    else setChat({ group: m.id, text: m.name.slice(0, 40) });
+                  }}
+                  row={(m) => ('chatGroupId' in m ? (
+                    <>
+                      <span class="hint">{m.createdAt.slice(0, 10)}　{m.groupName}　{memberName(m.userId)}</span>
+                      <br />{m.text.replace(/\s+/g, ' ').slice(0, 90)}
+                    </>
+                  ) : (
+                    <><span class="tag" style={{ background: '#5d5a79' }}>グループ</span> {m.name} <span class="hint">（グループだけを結び付ける）</span></>
+                  ))}
+                />
+              )}
+            </div>
           </>
         )}
 
+        {/* 2. だれが・どの状態で・いつまでに（いちばんよく変える所） */}
+        <div class="sep" />
+        <label>担当者</label>
+        <div>
+          <select value={owners.length === 1 ? String(owners[0]) : owners.length === 0 ? '' : 'multi'} onChange={(e) => setOwners(e.currentTarget.value ? [Number(e.currentTarget.value)] : [])}>
+            <option value="">（担当者なし）</option>
+            {owners.length > 1 && <option value="multi" disabled>{owners.map(memberName).filter(Boolean).join('・')}（{owners.length} 名）</option>}
+            <MemberOptions groups={memberGroups} />
+          </select>
+          {owners.length > 1 && <div class="hint">担当者は 1 名にします。選ぶと、その 1 名だけになります。</div>}
+        </div>
         <label>状態</label>
         <select value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
           {scheme.statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        {f.prio ? (
-          <>
-            <label>優先度</label>
-            <select value={prio} onChange={(e) => setPrio(e.currentTarget.value)}>
-              <option value="">（なし）</option>
-              {scheme.priorities.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </>
-        ) : <><span /><span /></>}
 
         {f.start ? (
           <>
             <label>開始日</label>
-            <input type="date" value={start} onInput={(e) => setStart(e.currentTarget.value)} />
+            <input class="date" type="date" value={start} onInput={(e) => setStart(e.currentTarget.value)} />
           </>
-        ) : <><span /><span /></>}
+        ) : null}
         <label>期限日</label>
-        <div class="duebox">
+        <div class={`duebox${f.start ? '' : ' wide'}`}>
           <select value={dueChoice} onChange={(e) => pickDue(e.currentTarget.value)} title="はっきり決まっていない期限は、「今週中」「今月中」のように入れられます">
             <option value="d">日付を指定</option>
             {DUE_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             {dueChoice === 'keep' && <option value="keep">{dueLabel(deadline, due as DuePrecision, new Date())}</option>}
           </select>
           <input
-            type="date"
+            class="date" type="date"
             value={deadline}
             onInput={(e) => {
               // 日付をじかに選んだら、その日が期限
@@ -204,73 +265,26 @@ export function TaskDialog(p: {
           />
         </div>
 
-        {(f.est || f.act) && (
+        {/* 3. 分け方と、かかる時間 */}
+        <div class="sep" />
+        {cfg.projects.length > 0 && (
           <>
-            {f.est ? (
-              <>
-                <label>予定工数（h）</label>
-                <input type="number" min="0" step="0.25" value={est} onInput={(e) => setEst(e.currentTarget.value)} />
-              </>
-            ) : <><span /><span /></>}
-            {f.act ? (
-              <>
-                <label>実績工数（h）</label>
-                <input type="number" min="0" step="0.25" value={act} onInput={(e) => setAct(e.currentTarget.value)} />
-              </>
-            ) : <><span /><span /></>}
+            <label>プロジェクト</label>
+            <select class={f.prio ? '' : 'wide'} value={proj} onChange={(e) => changeProject(e.currentTarget.value)}>
+              <option value="">（なし）</option>
+              {cfg.projects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
           </>
         )}
-
-        <label>担当者</label>
-        <div class="wide">
-          <select value={owners.length === 1 ? String(owners[0]) : owners.length === 0 ? '' : 'multi'} onChange={(e) => setOwners(e.currentTarget.value ? [Number(e.currentTarget.value)] : [])}>
-            <option value="">（担当者なし）</option>
-            {owners.length > 1 && <option value="multi" disabled>{owners.map(memberName).filter(Boolean).join('・')}（{owners.length} 名）</option>}
-            <MemberOptions groups={memberGroups} />
-          </select>
-          {owners.length > 1 && <span class="hint">　担当者は 1 名にします。選ぶと、その 1 名だけになります。</span>}
-        </div>
-
-        <label>親タスク</label>
-        <div class="wide">
-          {children.length > 0 ? (
-            <span class="hint">子タスクを持つタスクは、他のタスクの子にできません（親子は 1 段まで）。</span>
-          ) : (
-            <>
-              {parent && (
-                <div class="chosen">
-                  <a href="#" onClick={(e) => { e.preventDefault(); p.onOpen?.(parent); }}>{parentTask ? parentTask.title : `#${parent}（一覧に無いタスク。完了済みかもしれません）`}</a>
-                  <button type="button" class="btn link" onClick={() => setParent(undefined)}>外す</button>
-                </div>
-              )}
-              <SearchPick<Task>
-                placeholder={parent ? '別の親タスクにするときは、件名で探す' : '親にするタスクを件名で探す'}
-                search={findParents} onPick={(x) => setParent(x.id)}
-                row={(x) => <><b>{x.meta.src ?? `#${x.id}`}</b> {x.title}</>}
-              />
-            </>
-          )}
-        </div>
-        {t && !t.meta.parent && (
+        {f.prio ? (
           <>
-            <label>子タスク</label>
-            <div class="wide">
-              {children.length === 0 && <span class="hint">まだありません。　</span>}
-              {children.map((c) => {
-                const st = schemeOf(cfg, c.project).statuses.find((s) => s.id === c.status);
-                return (
-                  <div class="child" key={c.id}>
-                    <span class="tag" style={{ background: st?.color ?? '#999' }}>{st?.name ?? c.status}</span>
-                    <a href="#" onClick={(e) => { e.preventDefault(); p.onOpen?.(c.id); }}>{c.title}</a>
-                    <span class="hint">{c.ownerIds.map(memberName).filter(Boolean).join('・')}{c.deadline ? `　期限 ${c.deadline.slice(5).replace('-', '/')}` : ''}</span>
-                  </div>
-                );
-              })}
-              {children.length > 0 && <div class="hint">完了 {children.filter((c) => c.stockStatus === 'close').length} / {children.length} 件（完了済みは「完了を含める」にすると出ます）</div>}
-              {p.onAddChild && <button type="button" class="btn" style={{ marginTop: '4px' }} onClick={() => p.onAddChild!(t.id)}>＋ 子タスクを追加</button>}
-            </div>
+            <label>優先度</label>
+            <select class={cfg.projects.length > 0 ? 'short' : 'short wide'} value={prio} onChange={(e) => setPrio(e.currentTarget.value)}>
+              <option value="">（なし）</option>
+              {scheme.priorities.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
           </>
-        )}
+        ) : null}
 
         {f.cats && scheme.categories.length > 0 && (
           <>
@@ -285,6 +299,18 @@ export function TaskDialog(p: {
           </>
         )}
 
+        {(f.est || f.act) && (
+          <>
+            <label>工数</label>
+            <div class="wide hours">
+              {f.est && <label>予定 <input type="number" min="0" step="0.25" value={est} onInput={(e) => setEst(e.currentTarget.value)} /> h</label>}
+              {f.act && <label>実績 <input type="number" min="0" step="0.25" value={act} onInput={(e) => setAct(e.currentTarget.value)} /> h</label>}
+            </div>
+          </>
+        )}
+
+        {/* 4. くわしい内容 */}
+        <div class="sep" />
         <label>
           備考
           <div class="tabs mini">
@@ -298,61 +324,51 @@ export function TaskDialog(p: {
           <textarea class="wide" value={note} placeholder="Markdown で書けます（# 見出し、- 箇条書き、- [ ] チェック、**太字**、[文字](URL)）" onInput={(e) => setNote(e.currentTarget.value)} />
         )}
 
-        {t && (
+        {/* 5. 親子（1 段まで: 子タスクは、さらに子を持てない。子を持つタスクは、ほかのタスクの子になれない） */}
+        <div class="sep" />
+        {children.length === 0 && (
           <>
-            <label>ノート</label>
+            <label>親タスク</label>
             <div class="wide">
-              {pickedNote ? (
+              {parent && (
                 <div class="chosen">
-                  <span>→ {pickedNote.title}</span>
-                  <button type="button" class="btn link" onClick={() => setPickedNote(null)}>やめる</button>
+                  <a href="#" onClick={(e) => { e.preventDefault(); p.onOpen?.(parent); }}>{parentTask ? parentTask.title : `#${parent}（一覧に無いタスク。完了済みかもしれません）`}</a>
+                  {!parentEdit && <button type="button" class="btn link" onClick={() => setParentEdit(true)}>変更</button>}
+                  <button type="button" class="btn link" onClick={() => { setParent(undefined); setParentEdit(false); }}>外す</button>
                 </div>
-              ) : stockUrl
-                ? <div class="chosen"><a href={stockUrl} target="_blank" rel="noreferrer">{t.stockTitle ?? 'ノートを開く'} ↗</a></div>
-                : <div class="hint">ノートに付いていないタスク</div>}
-              <SearchPick<NoteHit>
-                placeholder={stockUrl ? '別のノートに付け替えるときは、題名で探す' : '紐づけるノートを題名で探す'}
-                delay={500} min={2} search={(q) => p.actions.searchNotes(q)} onPick={setPickedNote}
-                row={(n) => <>{n.title} <span class="hint">{p.data.folders.find((x) => x.id === n.groupId)?.name ?? ''}　{n.updatedAt.slice(0, 10)}</span></>}
-              />
-              {pickedNote && (
-                <div class="hint">保存するとこのノートに紐づきます（後から外すことはできません。別のノートへの付け替えはできます）。ノートのフォルダに居ない担当者・依頼者は外れます。</div>
               )}
+              {(!parent || parentEdit) && (
+                <SearchPick<Task>
+                  placeholder={parent ? '別の親タスクにするときは、件名で探す' : 'ほかのタスクの子にするときは、親にするタスクを件名で探す'}
+                  search={findParents} onPick={(x) => { setParent(x.id); setParentEdit(false); }}
+                  row={(x) => <><b>{x.meta.src ?? `#${x.id}`}</b> {x.title}</>}
+                />
+              )}
+              {parent && <div class="hint">子タスクは、さらに子タスクを持てません（親子は 1 段まで）。</div>}
             </div>
           </>
         )}
-        {(!t || !t.stockId || chat) && (
+        {t && !parent && !t.meta.parent && (
           <>
-            <label>メッセージ</label>
+            <label>子タスク</label>
             <div class="wide">
-              {chat && (
-                <div class="chosen">
-                  <a href={chatUrl!} target="_blank" rel="noreferrer">{chat.msg && chat.text ? `「${chat.text}」` : chat.text || 'メッセージを開く'} ↗</a>
-                  <button type="button" class="btn link" onClick={() => setChat(null)}>外す</button>
-                </div>
-              )}
-              <SearchPick<MessageHit | NamedGroup>
-                placeholder={chat ? '別のものにするときは、グループ名か、本文の言葉で探す' : 'メッセージグループの名前か、本文の言葉で探す（ノートに付いていないメッセージ）'}
-                delay={800} min={2} onFocus={loadGroups}
-                instant={(q) => filterGroups(groups, q, p.data.members, p.data.myId)}
-                search={(q, page) => p.actions.searchMessages(q, page)} more="さらに前の 1 か月を探す"
-                onPick={(m) => ('chatGroupId' in m
-                  ? setChat({ group: m.chatGroupId, msg: m.id, text: m.text.replace(/\s+/g, ' ').slice(0, 40) })
-                  : setChat({ group: m.id, text: m.name.slice(0, 40) }))}
-                row={(m) => ('chatGroupId' in m ? (
-                  <>
-                    <span class="hint">{m.createdAt.slice(0, 10)}　{m.groupName}　{memberName(m.userId)}</span>
-                    <br />{m.text.replace(/\s+/g, ' ').slice(0, 90)}
-                  </>
-                ) : (
-                  <><span class="tag" style={{ background: '#5d5a79' }}>グループ</span> {m.name} <span class="hint">（グループだけを結び付ける）</span></>
-                ))}
-              />
+              {children.map((c) => {
+                const st = schemeOf(cfg, c.project).statuses.find((s) => s.id === c.status);
+                return (
+                  <div class="child" key={c.id}>
+                    <span class="tag" style={{ background: st?.color ?? '#999' }}>{st?.name ?? c.status}</span>
+                    <a href="#" onClick={(e) => { e.preventDefault(); p.onOpen?.(c.id); }}>{c.title}</a>
+                    <span class="hint">{c.ownerIds.map(memberName).filter(Boolean).join('・')}{c.deadline ? `　期限 ${c.deadline.slice(5).replace('-', '/')}` : ''}</span>
+                  </div>
+                );
+              })}
+              {children.length > 0 && <div class="hint">完了 {children.filter((c) => c.stockStatus === 'close').length} / {children.length} 件（完了済みは「完了を含める」にすると出ます）。子タスクがあるので、このタスクはほかのタスクの子にできません（親子は 1 段まで）。</div>}
+              {p.onAddChild && <button type="button" class="btn" style={{ marginTop: children.length ? '4px' : 0 }} onClick={() => p.onAddChild!(t.id)}>＋ 子タスクを追加</button>}
             </div>
           </>
         )}
 
-        {t && (
+        {t && (t.repeating || t.closedAt) && (
           <div class="wide hint" style={{ gridColumn: '1 / 5' }}>
             {t.repeating && '↻ 繰り返しタスク（完了・再開は Stock の画面で）　'}
             {t.closedAt && `完了: ${t.closedAt.slice(0, 10)}`}
