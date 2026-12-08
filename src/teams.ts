@@ -1,3 +1,5 @@
+import { alive } from './alive';
+
 /**
  * 拡張を動かすチーム（URL の /teams/<ここ>/）。拡張のオプション画面（public/options.html）で変える。
  * 何も保存していなければ linklive だけ。
@@ -10,6 +12,7 @@ const listeners = new Set<() => void>();
 
 export function loadTeams(onChange: () => void): void {
   listeners.add(onChange);
+  if (!alive()) return;
   void chrome.storage.sync.get(TEAMS_KEY).then((r) => {
     teams = Array.isArray(r[TEAMS_KEY]) ? (r[TEAMS_KEY] as string[]) : DEFAULT_TEAMS;
     listeners.forEach((f) => f());

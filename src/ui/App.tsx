@@ -8,6 +8,7 @@ import { Gantt } from './Gantt';
 import { orderMembers } from '../model/members';
 import { MultiSelect, fmtH } from './common';
 import { Settings } from './Settings';
+import { alive } from '../alive';
 import { Dashboard } from './Dashboard';
 import { TaskDialog } from './TaskDialog';
 
@@ -20,13 +21,15 @@ function useSaved(domain: string): [Saved[], (xs: Saved[]) => void] {
   const key = `savedFilters:${domain}`;
   const [list, setList] = useState<Saved[]>([]);
   useEffect(() => {
-    chrome.storage.sync.get(key).then((r) => setList((r[key] as Saved[]) ?? []));
+    if (!alive()) return;
+    chrome.storage.sync.get(key).then((r) => setList((r[key] as Saved[]) ?? []), () => {});
   }, []);
   return [
     list,
     (xs) => {
       setList(xs);
-      void chrome.storage.sync.set({ [key]: xs });
+      // 拡張が更新された後の古い画面では保存できない（画面の中だけ変える）
+      if (alive()) chrome.storage.sync.set({ [key]: xs }).catch(() => {});
     },
   ];
 }
@@ -39,6 +42,19 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
   const set = (patch: Partial<ViewState>) => p.setState({ ...state, ...patch });
 
   const [dialog, setDialog] = useState<'new' | 'settings' | null>(null);
+  const [cfgLoading, setCfgLoading] = useState(false);
+  // 定期読み込みでは設定を読まないので、設定画面を開く前に他の人の変更を取り込む
+  const openSettings = async () => {
+    setCfgLoading(true);
+    try {
+      await store.refreshConfig();
+    } catch {
+      // 読めなくても、手元の設定で開く（保存の直前に読み直して合わせる）
+    } finally {
+      setCfgLoading(false);
+    }
+    setDialog('settings');
+  };
   // 子タスクとして追加するときの親
   const [newParent, setNewParent] = useState<number | undefined>(undefined);
   const [saved, setSaved] = useSaved(p.teamDomain);
@@ -118,7 +134,7 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         <span class="grow" />
         <span class="hint" style={state.view === 'dash' ? { display: 'none' } : undefined}>{filtered.length} 件{totalEst > 0 && ` / 予定 ${fmtH(totalEst)}h`}</span>
         <button class="btn" onClick={() => store.reload()} disabled={snap.loading}>{snap.loading ? '読み込み中…' : '更新'}</button>
-        <button class="btn" onClick={() => setDialog('settings')}>設定</button>
+        <button class="btn" onClick={openSettings} disabled={cfgLoading}>{cfgLoading ? '設定…' : '設定'}</button>
         <button class="btn" onClick={p.onClose}>閉じる</button>
       </div>
 

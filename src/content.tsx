@@ -1,6 +1,8 @@
 import { render } from 'preact';
+import { RELOAD_MESSAGE, alive } from './alive';
 import { DEFAULT_STATE, HASH_PREFIX, decodeState, encodeState, type ViewState } from './model/filter';
 import { resetNativeConfig, watchNativeModal } from './native';
+import { POLL, shouldPoll } from './poll';
 import { Store } from './store';
 import { loadTeams, teamAllowed } from './teams';
 import { App } from './ui/App';
@@ -163,15 +165,50 @@ new MutationObserver(onDom).observe(document.documentElement, { childList: true,
 injectButton();
 // 別のタブや Stock のアプリで変えた分を、このタブに戻ったときに取り込む
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && host && store && !store.snap.loading) void store.reload();
+  if (document.visibilityState !== 'visible') return;
+  lastActivity = Date.now();
+  if (host && store && !store.snap.loading && !orphaned()) void store.reload();
 });
-// 開いたままでも、他の人が変えた分を定期的に取り込む（書き込み中・読み込み中は飛ばす）
+// 開いたままでも、他の人が変えた分を定期的に取り込む（書き込み中・読み込み中・ドラッグ中は飛ばす）。
+// 操作が無ければ間隔を延ばし、しばらく操作が無ければ止める（間隔は poll.ts）
 let dragging = false;
 document.addEventListener('dragstart', () => (dragging = true), true);
 for (const ev of ['dragend', 'drop']) document.addEventListener(ev, () => (dragging = false), true);
-setInterval(() => {
-  if (document.visibilityState === 'visible' && host && store && !dragging) void store.reload(undefined, true);
-}, 60_000);
+let lastActivity = Date.now();
+let lastTry = 0;
+let polling = false;
+/** 拡張が更新された後の古いスクリプトなら、読み込みをやめてページの読み込み直しを促す */
+function orphaned(): boolean {
+  if (alive()) return false;
+  if (store && store.snap.error !== RELOAD_MESSAGE) store.setError(RELOAD_MESSAGE);
+  return true;
+}
+async function poll() {
+  if (polling || dragging || document.visibilityState !== 'visible' || !host || !store || orphaned()) return;
+  const now = Date.now();
+  // 失敗した読み込みも 1 回と数え、すぐには繰り返さない
+  if (!shouldPoll(now, lastActivity, Math.max(store.loadedAt, lastTry))) return;
+  polling = true;
+  lastTry = now;
+  try {
+    await store.reload(undefined, true);
+  } finally {
+    polling = false;
+  }
+}
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  document.addEventListener(
+    ev,
+    () => {
+      const idle = Date.now() - lastActivity;
+      lastActivity = Date.now();
+      // 間隔を延ばしていた・止めていたときは、操作が戻った時点で取り込む
+      if (idle >= POLL.idleAfter) void poll();
+    },
+    { capture: true, passive: true },
+  );
+}
+setInterval(() => void poll(), 15_000);
 window.addEventListener('hashchange', sync);
 window.addEventListener('popstate', sync);
 // SPA の pushState は content script から拾えないので、URL の変化を見張る

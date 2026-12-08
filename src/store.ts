@@ -186,18 +186,31 @@ export class Store implements Actions {
   }
 
   /** silent は、裏での定期的な取り込み。読み込み中の表示を出さず、失敗しても黙って次を待つ */
-  async reload(withClosed = this.snap.closedLoaded, silent = false): Promise<void> {
+  /** 前回読んだ件数。次の読み込みを 1 回で取り切るのに使う */
+  private counts: { open?: number; close?: number } = {};
+  /** 最後にタスクの一覧を読み終えた時刻（定期読み込みの間隔を決めるのに使う） */
+  loadedAt = 0;
+
+  /**
+   * タスクの一覧を読み直す。
+   * - silent: 定期読み込み用。書き込み中・読み込み中は飛ばし、失敗しても画面に出さない
+   * - withConfig: 設定（チーム共有）も読み直すか。定期読み込みでは読まない
+   */
+  async reload(withClosed = this.snap.closedLoaded, silent = false, withConfig = !silent): Promise<void> {
     if (silent && (this.writing > 0 || this.snap.loading)) return;
     const gen = ++this.gen;
     if (!silent) this.set({ loading: true, error: null });
     try {
       const [config, open, closed] = await Promise.all([
-        this.loadConfig(),
-        api.fetchTasks(this.companyId, 'open', MAX_OPEN),
-        withClosed ? api.fetchTasks(this.companyId, 'close', MAX_CLOSED) : Promise.resolve(null),
+        withConfig ? this.loadConfig() : Promise.resolve(this.snap.config),
+        api.fetchTasks(this.companyId, 'open', MAX_OPEN, {}, this.counts.open),
+        withClosed ? api.fetchTasks(this.companyId, 'close', MAX_CLOSED, {}, this.counts.close) : Promise.resolve(null),
       ]);
       // 読んでいる間に書き込みや別の読み込みが始まっていたら、古い内容で上書きしない
       if (silent && (gen !== this.gen || this.writing > 0)) return;
+      this.counts.open = open.tasks.length;
+      if (closed) this.counts.close = closed.tasks.length;
+      this.loadedAt = Date.now();
       this.raw.clear();
       for (const t of [...open.tasks, ...(closed?.tasks ?? [])]) {
         if (!(t.title.startsWith(CONFIG_PREFIX) && !t.stock_id)) this.raw.set(t.id, t);
@@ -214,6 +227,13 @@ export class Store implements Actions {
     const config = await this.loadConfig();
     this.set({ config });
     return config;
+  }
+
+  /** 設定画面を開く前に、他の人が変えた設定を取り込む（タスクの一覧は読み直さない） */
+  async refreshConfig(): Promise<void> {
+    if (!this.companyId) return;
+    const config = await this.loadConfig();
+    this.rebuild({ config });
   }
 
   searchNotes(q: string): Promise<api.NoteHit[]> {

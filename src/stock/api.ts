@@ -116,13 +116,27 @@ export async function fetchFolders(companyId: number): Promise<Folder[]> {
  * 一覧 API は offset が無く「先頭から 50 + 50×more_count 件」を返す。
  * 上限いっぱい返ってきたら枠を倍にして取り直し、max 件で打ち切る。
  */
+/**
+ * 一覧の API は「先頭から 50+50×more_count 件」しか返せない（途中から読めない）。
+ * 足りなければ枠を広げて先頭から取り直すので、前回の件数（hint）が分かっていれば、
+ * それより少し広い枠で始めて 1 回で取り切る。
+ */
+export function firstMore(max: number, hint?: number): number {
+  const top = Math.ceil(max / 50) - 1;
+  if (hint === undefined) return Math.min(9, top);
+  // 前回から少し増えていても 1 回で収まるよう、1割か 100 件の多い方を足す
+  const want = hint + Math.max(100, Math.ceil(hint / 10));
+  return Math.min(top, Math.max(0, Math.ceil(want / 50) - 1));
+}
+
 export async function fetchTasks(
   companyId: number,
   status: 'open' | 'close',
   max: number,
   extra: Query = {},
+  hint?: number,
 ): Promise<{ tasks: StockTask[]; truncated: boolean }> {
-  let more = Math.min(9, Math.ceil(max / 50) - 1);
+  let more = firstMore(max, hint);
   for (;;) {
     const limit = 50 + 50 * more;
     const r = await call<{ tasks: StockTask[] }>('GET', `/companies/${companyId}/tasks.json`, {
