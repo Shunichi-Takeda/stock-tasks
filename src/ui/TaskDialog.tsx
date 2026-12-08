@@ -52,6 +52,8 @@ export function TaskDialog(p: {
   const [cats, setCats] = useState<string[]>(t?.meta.cats ?? []);
   // 担当者は1名（Stock 側で複数付いているタスクは、変えるまでそのまま）
   const [owners, setOwners] = useState<number[]>(t?.ownerIds ?? [p.data.myId]);
+  // 依頼者（誰からの依頼か）。新しいタスクは自分
+  const [requester, setRequester] = useState<number | null>(t ? t.requesterId : p.data.myId);
   // 親タスク（1段まで）
   const [parent, setParent] = useState<number | undefined>(t ? t.meta.parent : p.defaultParent);
   const children = t ? p.data.tasks.filter((x) => x.meta.parent === t.id) : [];
@@ -121,9 +123,9 @@ export function TaskDialog(p: {
       chat: chat?.group, chatMsg: chat?.msg, chatText: chat?.text, parent };
     try {
       if (t) {
-        await p.actions.update(t.id, { title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, meta, ...(stockId ? { stockId } : {}) }, openedAs);
+        await p.actions.update(t.id, { title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, ...(requester != null ? { requesterId: requester } : {}), meta, ...(stockId ? { stockId } : {}) }, openedAs);
       } else {
-        await p.actions.create({ title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, meta, stockId: stockId ?? null });
+        await p.actions.create({ title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, ...(requester != null ? { requesterId: requester } : {}), meta, stockId: stockId ?? null });
       }
       p.onClose();
     } catch (e) {
@@ -227,6 +229,12 @@ export function TaskDialog(p: {
 
         {/* 2. だれが・どの状態で・いつまでに（いちばんよく変える所） */}
         <div class="sep" />
+        <label>依頼者</label>
+        <select value={requester != null ? String(requester) : ''} title="誰からの依頼か" onChange={(e) => e.currentTarget.value && setRequester(Number(e.currentTarget.value))}>
+          {requester == null && <option value="">（依頼者なし）</option>}
+          {requester != null && !p.data.members.some((m) => m.id === requester) && <option value={String(requester)}>（チームに居ない人）</option>}
+          <MemberOptions groups={memberGroups} />
+        </select>
         <label>担当者</label>
         <div>
           <select value={owners.length === 1 ? String(owners[0]) : owners.length === 0 ? '' : 'multi'} onChange={(e) => setOwners(e.currentTarget.value ? [Number(e.currentTarget.value)] : [])}>
@@ -237,7 +245,7 @@ export function TaskDialog(p: {
           {owners.length > 1 && <div class="hint">担当者は 1 名にします。選ぶと、その 1 名だけになります。</div>}
         </div>
         <label>状態</label>
-        <select value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
+        <select class="short wide" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
           {scheme.statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
 

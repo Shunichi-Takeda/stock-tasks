@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Announcer, messageOf, type Seen } from '../src/announce';
+import { DEFAULT_STATE, applyFilter, decodeState, encodeState } from '../src/model/filter';
+import { changedOnly, mergeConfig } from '../src/model/merge';
+import { DEFAULT_CONFIG, type Task } from '../src/model/types';
+
+const s = (status: string, start = '', closed = false): Seen => ({ status, start, closed });
+const now = new Date(2026, 11, 8);
+
+describe('ノートに知らせる文面', () => {
+  it('1 件のタスクは、件名と変えた項目', () => {
+    expect(messageOf([{ title: '見積もり', first: s('未対応', '2026-12-01'), last: s('処理中', '2026-12-08') }], now)).toBe(
+      'タスク「見積もり」を更新しました\n・状態: 未対応 → 処理中\n・開始日: 12/1 → 12/8',
+    );
+  });
+  it('複数のタスクは、1 件にまとめる。変わっていないものは載せない', () => {
+    expect(
+      messageOf([
+        { title: 'A', first: s('未対応'), last: s('処理中') },
+        { title: 'B', first: s('未対応', ''), last: s('未対応', '2027-01-05') },
+        { title: 'C', first: s('未対応'), last: s('未対応') },
+      ], now),
+    ).toBe('タスク 2 件を更新しました\n・「A」 状態: 未対応 → 処理中\n・「B」 開始日: なし → 2027/1/5');
+  });
+  it('完了・再開は Stock が知らせるので載せない', () => {
+    expect(messageOf([{ title: 'A', first: s('処理中'), last: s('完了', '', true) }], now)).toBeNull();
+    expect(messageOf([{ title: 'A', first: s('完了', '', true), last: s('未対応') }], now)).toBeNull();
+  });
+});
+
+describe('まとめて投稿する', () => {
+  beforeEach(() => vi.useFakeTimers({ now }));
+  afterEach(() => vi.useRealTimers());
+  const setup = () => {
+    const sent: [number, string][] = [];
+    const a = new Announcer(async (id, m) => void sent.push([id, m]), 30_000, 120_000);
+    return { a, sent };
+  };
+
+  it('続けて変えても、手が止まってから 1 件だけ。最初の値と最後の値を比べる', async () => {
+    const { a, sent } = setup();
+    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
+    await vi.advanceTimersByTimeAsync(20_000);
+    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('処理中'), after: s('処理済み') });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sent).toEqual([[10, 'タスク「A」を更新しました\n・状態: 未対応 → 処理済み']]);
+  });
+  it('元に戻したら投稿しない', async () => {
+    const { a, sent } = setup();
+    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('処理中'), after: s('未対応') });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toEqual([]);
+    expect(a.pending).toBe(0);
+  });
+  it('同じノートのタスクは 1 件に、別のノートは別々に', async () => {
+    const { a, sent } = setup();
+    a.record({ taskId: 1, stockId: 10, title: '親', before: s('未対応', '2026-12-01'), after: s('未対応', '2026-12-03') });
+    a.record({ taskId: 2, stockId: 10, title: '子', before: s('未対応', '2026-12-02'), after: s('未対応', '2026-12-04') });
+    a.record({ taskId: 3, stockId: 11, title: '別', before: s('未対応'), after: s('処理中') });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent.map(([id]) => id).sort()).toEqual([10, 11]);
+    expect(sent.find(([id]) => id === 10)![1]).toBe('タスク 2 件を更新しました\n・「親」 開始日: 12/1 → 12/3\n・「子」 開始日: 12/2 → 12/4');
+  });
+  it('変え続けていても、最初の変更から 2 分で投稿する', async () => {
+    const { a, sent } = setup();
+    for (let i = 0; i < 7; i++) {
+      a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応', `2026-12-0${i + 1}`), after: s('未対応', `2026-12-0${i + 2}`) });
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(sent.length).toBe(1);
+    expect(sent[0][1]).toContain('開始日: 12/1 → ');
+  });
+  it('画面を離れるときは、すぐに投稿する', async () => {
+    const { a, sent } = setup();
+    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
+    await a.flushAll();
+    expect(sent.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent.length).toBe(1);
+  });
+});
+
+describe('依頼者', () => {
+  const task = (o: Partial<Task>): Task => ({
+    id: 1, title: 't', note: '', stockStatus: 'open', status: 'open', deadline: null, deadlineTime: null,
+    requesterId: 1, ownerIds: [1], starred: false, closedAt: null, createdAt: null, updatedAt: null, stockId: null,
+    stockTitle: null, groupId: null, repeating: false, project: null, meta: {}, ...o,
+  });
+  it('誰からの依頼かで絞れる。URL にも残る', () => {
+    const tasks = [task({ id: 1, requesterId: 1 }), task({ id: 2, requesterId: 2 }), task({ id: 3, requesterId: null })];
+    const st = { ...DEFAULT_STATE, owners: [], requesters: ['me' as const, 0] };
+    expect(applyFilter(tasks, st, 1).map((t) => t.id)).toEqual([1, 3]);
+    expect(applyFilter(tasks, { ...st, requesters: [2] }, 1).map((t) => t.id)).toEqual([2]);
+    expect(decodeState(encodeState(st))!.requesters).toEqual(['me', 0]);
+    expect(decodeState(encodeState(DEFAULT_STATE))!.requesters).toEqual([]);
+  });
+  it('変えていなければ書かない', () => {
+    expect(changedOnly({ requesterId: 1 }, task({}))).toEqual({});
+    expect(changedOnly({ requesterId: 2 }, task({}))).toEqual({ requesterId: 2 });
+  });
+});
+
+describe('投稿の切り替えの突き合わせ', () => {
+  it('自分が切ったら切れたまま、他の人が切っていたら残す', () => {
+    const base = DEFAULT_CONFIG;
+    const off = { ...base, base: { ...base.base, post: false } };
+    expect(mergeConfig(base, off, base).base.post).toBe(false);
+    expect(mergeConfig(base, base, off).base.post).toBe(false);
+    expect(mergeConfig(off, base, off).base.post).toBeUndefined();
+  });
+});
+
+import { memberColor } from '../src/model/colors';
+describe('色分け', () => {
+  it('人の色は id から決まり、近い id でも離れた色になる', () => {
+    expect(memberColor(101)).toBe(memberColor(101));
+    const hue = (id: number) => Number(memberColor(id).match(/hsl\((\d+)/)![1]);
+    for (let id = 100; id < 130; id++) {
+      const d = Math.abs(hue(id) - hue(id + 1));
+      expect(Math.min(d, 360 - d)).toBeGreaterThan(60);
+    }
+  });
+});

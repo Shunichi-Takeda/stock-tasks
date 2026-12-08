@@ -33,7 +33,7 @@ button { cursor: pointer; }
 
 .filters { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
 .filters input[type=search] { border: 1px solid #ccc; border-radius: 4px; padding: 0 8px; line-height: 26px; width: 180px; }
-.filters label.chk { display: inline-flex; align-items: center; gap: 4px; color: #555; }
+.filters label.chk, .set label.chk { display: inline-flex; align-items: center; gap: 4px; color: #555; }
 .sel { position: relative; }
 .sel > button { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0 22px 0 8px; line-height: 26px; position: relative; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sel > button::after { content: ''; position: absolute; right: 8px; top: 11px; border: 4px solid transparent; border-top-color: #777; }
@@ -93,6 +93,9 @@ button { cursor: pointer; }
 .chosen { display: flex; gap: 8px; align-items: baseline; }
 .chosen a, .child a { color: #337ab7; }
 .child { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+.card .req { display: inline-flex; align-items: center; gap: 2px; opacity: .75; }
+.card .req .av { width: 16px; height: 16px; line-height: 16px; font-size: 9px; }
+.card .req .arrow { font-size: 9px; color: #999; }
 .card .fam { font-size: 11px; color: #888; margin-top: 2px; }
 .dash { padding: 12px 16px 24px; overflow-y: auto; height: 100%; }
 .dhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }

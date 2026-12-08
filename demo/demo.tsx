@@ -73,7 +73,8 @@ function add(title: string, o: { owner?: number; dl?: number | string | null; st
     comment: joinComment(o.note ?? '', { status: closed ? 'closed' : o.st, ...o.meta }),
     status: closed ? 'close' : 'open',
     deadline: o.dl == null ? null : typeof o.dl === 'string' ? o.dl : day(o.dl), deadline_time: null, deadline_time_zone: 'Asia/Tokyo',
-    requester_id: ME, owners: o.owner ? [{ id: o.owner }] : [], is_stared: false,
+    // 3 件に 1 件は、ほかの人からの依頼にする
+    requester_id: id % 3 === 0 ? 105 : id % 3 === 1 ? 101 : ME, owners: o.owner ? [{ id: o.owner }] : [], is_stared: false,
     closed_at: closed ? at(-o.closedAgo!) : null, created_at: at(-(o.created ?? 10)), updated_at: at(-(o.updated ?? 1)),
     stock: o.stock ?? null,
   });
@@ -150,7 +151,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ tasks: tasks.filter((t) => st.includes(t.status) && (!q || t.title.includes(q))) });
   }
   if (path === '/companies/1/tasks.json' && method === 'POST') {
-    tasks.push({ id: ++seq, company_id: 1, stock_id: body.stock_id ?? null, title: body.title, comment: body.comment, status: body.status, deadline: body.deadline, deadline_time: null, requester_id: ME, owners: body.owners ?? [], is_stared: false, closed_at: body.status === 'close' ? at(0) : null, created_at: at(0), updated_at: at(0) });
+    tasks.push({ id: ++seq, company_id: 1, stock_id: body.stock_id ?? null, title: body.title, comment: body.comment, status: body.status, deadline: body.deadline, deadline_time: null, requester_id: body.requester_id ?? ME, owners: body.owners ?? [], is_stared: false, closed_at: body.status === 'close' ? at(0) : null, created_at: at(0), updated_at: at(0) });
     return json({});
   }
   if ((m = path.match(/^\/tasks\/(\d+)\.json$/))) {
@@ -166,6 +167,13 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       }
     }
     return json({ task: t });
+  }
+  // ノートのメッセージへの投稿。確かめ用に、投稿された文面を window.__posts に残す
+  if (/^\/stocks\/\d+\/chat_groups\.json$/.test(path)) return json({ chat_group: { id: 900 + (Number(path.split('/')[2]) % 100) } });
+  if (/^\/chat_groups\/\d+\/chats\.json$/.test(path) && method === 'POST') {
+    const w = window as unknown as { __posts?: { group: number; message: string }[] };
+    (w.__posts ??= []).push({ group: Number(path.split('/')[2]), message: body.message });
+    return json({ chat: { id: Date.now() } });
   }
   if (path.endsWith('/stocks/search.json'))
     return json({ stocks: [note1, note2, { id: 9003, group_id: 71, title: '山田様邸 仕様書' }].map((n) => ({ ...n, updated_at: at(-2) })) });

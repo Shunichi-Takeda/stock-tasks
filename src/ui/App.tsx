@@ -74,6 +74,11 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
     ...ownerHead,
     ...orderMembers(snap.members, snap.departments, scheme.depts).filter((m) => m.id !== snap.myId).map((m) => ({ value: m.id as number | 'me', label: m.name })),
   ];
+  // 誰からの依頼かで絞る
+  const requesterOptions: { value: number | 'me'; label: string }[] = [
+    { value: 'me', label: '自分' },
+    ...orderMembers(snap.members, snap.departments, scheme.depts).filter((m) => m.id !== snap.myId).map((m) => ({ value: m.id as number | 'me', label: m.name })),
+  ];
   const fields = snap.config.fields;
 
   const projectOptions = [
@@ -122,6 +127,7 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
           <MultiSelect label="プロジェクト" options={projectOptions} value={state.projects} onChange={(projects) => set({ projects })} />
         )}
         <MultiSelect label="担当者" options={ownerOptions} value={state.owners} onChange={(owners) => set({ owners })} />
+        <MultiSelect label="依頼者" options={requesterOptions} value={state.requesters} onChange={(requesters) => set({ requesters })} />
         <MultiSelect label="状態" options={scheme.statuses.map((s) => ({ value: s.id, label: s.name }))} value={state.statuses} onChange={(statuses) => set({ statuses })} />
         {fields.prio && <MultiSelect label="優先度" options={scheme.priorities.map((s) => ({ value: s.id, label: s.name }))} value={state.priorities} onChange={(priorities) => set({ priorities })} />}
         {fields.cats && <MultiSelect label="カテゴリ" options={scheme.categories.map((s) => ({ value: s.id, label: s.name }))} value={state.categories} onChange={(categories) => set({ categories })} />}

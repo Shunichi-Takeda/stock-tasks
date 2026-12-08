@@ -1,3 +1,4 @@
+import { Announcer, type Seen } from './announce';
 import { isWeekLayout } from './model/dates';
 import { joinComment, resolveProject, splitComment, toTask } from './model/meta';
 import { changedOnly, mergeConfig, overwritten } from './model/merge';
@@ -23,6 +24,14 @@ const pick = (c: Scheme): Scheme => ({
   statuses: c.statuses, priorities: c.priorities ?? [], categories: c.categories ?? [],
   ...(Array.isArray(c.depts) && c.depts.length ? { depts: c.depts.filter((x) => typeof x === 'number') } : {}),
   ...(isWeekLayout(c.cal) ? { cal: c.cal } : {}),
+  ...(c.post === false ? { post: false } : {}),
+});
+
+/** ノートのメッセージに知らせるときに比べる所（状態の名前・完了かどうか・開始日） */
+const seen = (t: Task, config: Config): Seen => ({
+  status: schemeOf(config, t.project).statuses.find((s) => s.id === t.status)?.name ?? t.status,
+  closed: t.stockStatus === 'close',
+  start: t.meta.start ?? '',
 });
 
 export function parseGlobal(comment: string | null): Global | null {
@@ -77,7 +86,31 @@ export class Store implements Actions {
     loading: true, error: null, truncated: false, closedLoaded: false,
   };
 
-  constructor(private domain: string) {}
+  /** 状態・開始日の変更を、ノートのメッセージに少し待ってからまとめて知らせる */
+  private announcer = new Announcer(async (stockId, message) => {
+    try {
+      await api.postToNote(stockId, message);
+    } catch (e) {
+      this.set({ error: `ノートのメッセージへの投稿に失敗しました（タスクの変更は保存されています）。${e instanceof Error ? e.message : String(e)}` });
+    }
+  });
+
+  constructor(private domain: string) {
+    // 画面を離れるときは、待っている分をすぐに投稿する
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') void this.announcer.flushAll();
+      });
+    }
+  }
+
+  /** 変える前と後を比べて、ノートに知らせる分を覚える */
+  private announce(was: Task, now: Task, config: Config) {
+    if (!now.stockId || schemeOf(config, now.project).post === false) return;
+    const [before, after] = [seen(was, config), seen(now, config)];
+    if (before.status === after.status && before.start === after.start) return;
+    this.announcer.record({ taskId: now.id, stockId: now.stockId, title: now.title, before, after });
+  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -250,6 +283,7 @@ export class Store implements Actions {
         const b = (cur.owners ?? []).map((o) => o.id).sort().join(',');
         if (a !== b) w.owners = patch.ownerIds.map((x) => ({ id: x }));
       }
+      if (patch.requesterId !== undefined && patch.requesterId !== cur.requester_id) w.requester_id = patch.requesterId;
       if (patch.stockId !== undefined && patch.stockId !== cur.stock_id) w.to_stock_id = patch.stockId;
       const comment = joinComment(patch.note ?? note, nextMeta);
       if (comment !== (cur.comment ?? '')) w.comment = comment;
@@ -268,7 +302,9 @@ export class Store implements Actions {
       let saved = await api.updateTask(cur, w);
       // ノートを付け替えたときは、ノートの題名・フォルダと、Stock 側で外れた担当者を読み直す
       if (w.to_stock_id) saved = await api.fetchTask(id);
-      this.raw.set(id, { ...saved, stock: saved.stock ?? (w.to_stock_id ? null : before.stock) });
+      const kept = { ...saved, stock: saved.stock ?? (w.to_stock_id ? null : before.stock) };
+      this.raw.set(id, kept);
+      this.announce(toTask(cur, config), toTask(kept, config), config);
       this.rebuild(clash.length ? { error: `「${saved.title}」の${clash.join('・')}は、編集中に他の人も変えていました。あなたの内容で保存しています。` } : {});
     } catch (e) {
       this.raw.set(id, before);
@@ -298,7 +334,7 @@ export class Store implements Actions {
         status: def.closed ? 'close' : 'open',
         deadline: t.deadline,
         owners: t.ownerIds.map((id) => ({ id })),
-        requester_id: this.snap.myId,
+        requester_id: t.requesterId ?? this.snap.myId,
         ...(t.stockId ? { stock_id: t.stockId } : {}),
       });
       onProgress?.(++done);

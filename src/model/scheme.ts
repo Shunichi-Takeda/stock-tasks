@@ -13,6 +13,7 @@ export const cloneScheme = (s: Scheme): Scheme => ({
   categories: s.categories.map((x) => ({ ...x })),
   ...(s.depts?.length ? { depts: [...s.depts] } : {}),
   ...(s.cal ? { cal: s.cal } : {}),
+  ...(s.post === false ? { post: false } : {}),
 });
 
 const union = <T extends OptionDef>(lists: T[][]): T[] => {

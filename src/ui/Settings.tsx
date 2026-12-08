@@ -139,6 +139,12 @@ function SchemeEditor(p: { scheme: Scheme; fields: Fields; departments: Departme
       </div>
       <div class="hint">カレンダーを開いたときの並びです。各自が、カレンダーの画面で自分用に選び直せます。</div>
 
+      <h3>ノートのメッセージへの投稿</h3>
+      <label class="chk">
+        <input type="checkbox" checked={s.post !== false} onChange={() => p.onChange({ ...s, post: s.post === false ? undefined : false })} /> 状態・開始日を変えたら、タスクのノートのメッセージに知らせる
+      </label>
+      <div class="hint">ノートに付いているタスクだけが対象です。変えた人の発言として投稿され、続けて変えたときは 30 秒ほど待ってノートごとに 1 件にまとめます（元に戻したら投稿しません）。完了・再開・担当者・期限の変更は、これとは別に Stock が知らせます。</div>
+
       <DeptEditor depts={s.depts ?? []} departments={p.departments} members={p.members} onChange={(depts) => p.onChange({ ...s, depts })} />
     </>
   );

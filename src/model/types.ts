@@ -106,6 +106,8 @@ export interface Scheme {
   depts?: number[];
   /** カレンダーの週の並びの初期値。無ければ月曜始まり。各自が画面で選び直せる */
   cal?: WeekLayout;
+  /** false なら、状態・開始日の変更をノートのメッセージに知らせない。無ければ知らせる */
+  post?: boolean;
 }
 
 /** 拡張項目を使うかどうか（チーム全体で共通）。 */

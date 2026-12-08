@@ -3,8 +3,12 @@ import { useState, useMemo } from 'preact/hooks';
 import { ymd } from '../model/dates';
 import { planInsert, sortColumn } from '../model/order';
 import { schemeOf } from '../model/scheme';
+import { memberColor } from '../model/colors';
 import type { Scheme, Task } from '../model/types';
 import { Avatar, byId, fmtH, isLate, taskLinks, type Actions, type Data } from './common';
+
+/** 期限を過ぎたカードの、右下からにじむ色（期限の赤い日付と同じ） */
+const LATE_COLOR = '#c7254e';
 
 // ドラッグ中のタスク（dragover では dataTransfer の中身を読めないので、ここに持つ）
 let dragging = 0;
@@ -37,10 +41,23 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
   const cats = f.cats ? scheme.categories.filter((c) => (t.meta.cats ?? []).includes(c.id)) : [];
   const late = isLate(t, ymd(new Date()));
   const links = taskLinks(t);
+  // 左の帯とアイコンは担当者の色（1 人目）。左下からにじむ色も担当者の色。期限を過ぎたら、右下（期限の日付のある隅）から赤をにじませる。
+  // いちばん上の優先度（初めの設定では「高」）のタスクは、右上からもその優先度の色（赤）をにじませる
+  const owner = t.ownerIds.length ? memberColor(t.ownerIds[0]) : undefined;
+  const glow = (at: string, c: string) =>
+    `radial-gradient(130% 150% at ${at}, color-mix(in srgb, ${c} 30%, transparent) 0%, color-mix(in srgb, ${c} 10%, transparent) 38%, transparent 70%)`;
+  const top = prio && prio.id === scheme.priorities[0]?.id ? prio.color : undefined;
+  const glows = [top && glow('100% 0%', top), late && glow('100% 100%', LATE_COLOR), owner && glow('0% 100%', owner)].filter(Boolean).join(', ');
+  // 誰からの依頼か。自分で自分に作ったタスク（依頼者＝担当者）は、担当者だけを出す
+  const requester = t.requesterId != null && !(t.ownerIds.length === 1 && t.ownerIds[0] === t.requesterId) ? members.get(t.requesterId) : undefined;
   return (
     <div
       class={`card${drag ? ' drag' : ''}${mark ? ` ins-${mark}` : ''}`}
       draggable
+      style={{
+        ...(owner ? { borderLeft: `5px solid ${owner}`, paddingLeft: '6px' } : {}),
+        ...(glows ? { backgroundImage: glows } : {}),
+      }}
       onDragStart={(e) => {
         e.dataTransfer!.setData('text/plain', String(t.id));
         e.dataTransfer!.effectAllowed = 'move';
@@ -66,6 +83,7 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
       {family?.parentTitle.has(t.id) && <div class="fam" title="親タスク">↳ {family.parentTitle.get(t.id)}</div>}
       {family?.kids.has(t.id) && <div class="fam" title="子タスク（完了 / 全体）">子タスク {family.kids.get(t.id)!.done} / {family.kids.get(t.id)!.all}</div>}
       <div class="btm">
+        {requester && <span class="req" title={`依頼者: ${requester.name}`}><Avatar m={requester} /><span class="arrow">▸</span></span>}
         {t.ownerIds.map((id) => <Avatar key={id} m={members.get(id)} />)}
         {proj && <span class="tag proj" style={{ color: proj.color, borderColor: proj.color }} title={`プロジェクト: ${proj.name}`}>{proj.name}</span>}
         {cats.map((c) => <span key={c.id} class="tag" style={{ background: c.color }}>{c.name}</span>)}

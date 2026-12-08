@@ -36,7 +36,7 @@ export const myUid = () => localStorage.getItem('uid') ?? '';
 
 type Query = Record<string, string | number | boolean | (string | number)[] | undefined>;
 
-async function call<T>(method: string, path: string, opt: { query?: Query; body?: unknown; search?: boolean } = {}): Promise<T> {
+async function call<T>(method: string, path: string, opt: { query?: Query; body?: unknown; search?: boolean; keepalive?: boolean } = {}): Promise<T> {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(opt.query ?? {})) {
     if (v === undefined) continue;
@@ -46,6 +46,8 @@ async function call<T>(method: string, path: string, opt: { query?: Query; body?
   const q = qs.toString();
   const res = await fetch(`${opt.search ? searchBase() : base()}${path}${q ? `?${q}` : ''}`, {
     method,
+    // 画面を離れる間際の送信を、途中で切らせない
+    ...(opt.keepalive ? { keepalive: true } : {}),
     headers: {
       ...authHeaders(),
       'Window-Id': WINDOW_ID,
@@ -143,6 +145,7 @@ export interface TaskWrite {
   deadline?: string | null;
   status?: 'open' | 'close';
   owners?: { id: number }[];
+  requester_id?: number;
   /** 紐づけるノート（付け替え）。外すことはできない。ノートのフォルダに居ない担当者・依頼者は、Stock 側で外れる */
   to_stock_id?: number;
 }
@@ -214,4 +217,22 @@ export async function searchMessages(companyId: number, word: string, page: numb
       id: c.id, chatGroupId: c.chat_group_id, groupName: c.chat_group?.name || c.chat_group_name || 'メッセージ',
       userId: c.user_id, text: c.message ?? '', createdAt: c.created_at,
     }));
+}
+
+const noteGroups = new Map<number, number>();
+
+/**
+ * ノートのメッセージに、本人の発言として投稿する。ノートのメッセージグループは、無ければ Stock 側で作られる。
+ * sent_id は、Stock の画面と同じ「送信済みかどうかの確認用」の印。
+ */
+export async function postToNote(stockId: number, message: string): Promise<void> {
+  let group = noteGroups.get(stockId);
+  if (!group) {
+    const r = await call<{ chat_group?: { id: number }; chatGroup?: { id: number } }>('POST', `/stocks/${stockId}/chat_groups.json`, { body: {}, keepalive: true });
+    group = r.chat_group?.id ?? r.chatGroup?.id;
+    if (!group) throw new ApiError(500, 'ノートのメッセージグループを取得できませんでした。');
+    noteGroups.set(stockId, group);
+  }
+  const sent = `stock-tasks-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  await call<unknown>('POST', `/chat_groups/${group}/chats.json`, { body: { message, sent_id: sent }, keepalive: true });
 }

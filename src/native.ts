@@ -1,4 +1,5 @@
 import { joinComment, resolveProject, resolveStatus, splitComment } from './model/meta';
+import { ymd } from './model/dates';
 import { schemeOf } from './model/scheme';
 import type { Config, TaskMeta } from './model/types';
 
@@ -44,6 +45,9 @@ function attach(modal: HTMLElement, config: Config) {
   const isEdit = () => radios().length === 2;
 
   const f = config.fields;
+  // 新しいタスクの開始日は、ボードの「タスクの追加」と同じく今日を入れておく（要らなければ消せる）。
+  // 編集の画面を取り違えて既存のタスクに書かないよう、見出しが「新規タスク作成」のときだけ入れる
+  if (f.start && !isEdit() && (modal.textContent ?? '').slice(0, 200).includes('新規タスク作成')) meta.start = ymd(new Date());
   const host = document.createElement('div');
   host.className = 'taskModal__item';
   const root = host.attachShadow({ mode: 'open' });

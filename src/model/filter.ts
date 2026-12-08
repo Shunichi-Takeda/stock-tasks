@@ -11,6 +11,8 @@ export interface ViewState {
   view: View;
   /** 担当者。'me' は自分、0 は未割り当て */
   owners: (number | 'me')[];
+  /** 依頼者（誰から）。'me' は自分、0 は依頼者なし。空は絞らない */
+  requesters: (number | 'me')[];
   statuses: string[];
   priorities: string[];
   categories: string[];
@@ -35,6 +37,7 @@ export interface ViewState {
 export const DEFAULT_STATE: ViewState = {
   view: 'board',
   owners: ['me'],
+  requesters: [],
   statuses: [],
   priorities: [],
   categories: [],
@@ -59,6 +62,7 @@ export function encodeState(s: ViewState): string {
   p.set('v', s.view);
   // 既定（自分）と区別するため、担当者は常に書く。空は「全員」
   p.set('o', s.owners.join(','));
+  if (s.requesters.length) p.set('r', s.requesters.join(','));
   if (s.statuses.length) p.set('s', s.statuses.join(','));
   if (s.priorities.length) p.set('p', s.priorities.join(','));
   if (s.categories.length) p.set('c', s.categories.join(','));
@@ -87,6 +91,8 @@ export function decodeState(hash: string): ViewState | null {
   const owners: (number | 'me')[] = p.has('o')
     ? list(p.get('o')).map((x) => (x === 'me' ? 'me' : Number(x))).filter((x) => x === 'me' || Number.isFinite(x))
     : DEFAULT_STATE.owners;
+  const people = (v: string | null): (number | 'me')[] =>
+    list(v).map((x) => (x === 'me' ? 'me' : Number(x))).filter((x) => x === 'me' || Number.isFinite(x));
   const t = Number(p.get('t'));
   return {
     view: p.get('v') === 'cal' ? 'cal' : p.get('v') === 'dash' ? 'dash' : p.get('v') === 'gantt' ? 'gantt' : 'board',
@@ -94,6 +100,7 @@ export function decodeState(hash: string): ViewState | null {
     gScale: p.get('z') === 'w' ? 'w' : p.get('z') === 'q' ? 'q' : 'm',
     dash: /^(u:\d+|j:[A-Za-z0-9_.-]+)$/.test(p.get('a') ?? '') ? (p.get('a') as string) : '',
     owners,
+    requesters: people(p.get('r')),
     statuses: list(p.get('s')),
     priorities: list(p.get('p')),
     categories: list(p.get('c')),
@@ -114,6 +121,7 @@ export function filterOnly(s: ViewState): ViewState {
 
 export function applyFilter(tasks: Task[], s: ViewState, myId: number): Task[] {
   const owners = s.owners.map((o) => (o === 'me' ? myId : o));
+  const requesters = s.requesters.map((o) => (o === 'me' ? myId : o));
   const q = s.q.trim().toLowerCase();
   return tasks.filter((t) => {
     if (!s.closed && t.stockStatus === 'close') return false;
@@ -121,6 +129,7 @@ export function applyFilter(tasks: Task[], s: ViewState, myId: number): Task[] {
       const hit = owners.some((o) => (o === 0 ? t.ownerIds.length === 0 : t.ownerIds.includes(o)));
       if (!hit) return false;
     }
+    if (requesters.length && !requesters.includes(t.requesterId ?? 0)) return false;
     if (s.statuses.length && !s.statuses.includes(t.status)) return false;
     if (s.priorities.length && !s.priorities.includes(t.meta.prio ?? '')) return false;
     if (s.categories.length && !(t.meta.cats ?? []).some((c) => s.categories.includes(c))) return false;

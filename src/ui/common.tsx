@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { memberColor } from '../model/colors';
 import type { MemberGroup } from '../model/members';
 import type { Config, Department, Folder, Member, Task, TaskMeta } from '../model/types';
 import type { ChatGroupHit, MessageHit, NoteHit } from '../stock/api';
@@ -9,6 +10,8 @@ export interface TaskPatch {
   note?: string;
   deadline?: string | null;
   ownerIds?: number[];
+  /** 依頼者（誰からの依頼か） */
+  requesterId?: number;
   /** 独自ステータスの id */
   status?: string;
   meta?: Partial<TaskMeta>;
@@ -21,6 +24,8 @@ export interface NewTask {
   note: string;
   deadline: string | null;
   ownerIds: number[];
+  /** 依頼者。無ければ自分 */
+  requesterId?: number;
   status: string;
   meta: TaskMeta;
   stockId: number | null;
@@ -63,7 +68,7 @@ export function taskLinks(t: Task): { note: string | null; chat: string | null }
 export function Avatar({ m }: { m: Member | undefined }) {
   if (!m) return null;
   return (
-    <span class="av" title={m.name} style={m.avatarUrl ? { backgroundImage: `url(${m.avatarUrl})` } : undefined}>
+    <span class="av" title={m.name} style={m.avatarUrl ? { backgroundImage: `url(${m.avatarUrl})`, boxShadow: `0 0 0 2px ${memberColor(m.id)}` } : { backgroundColor: memberColor(m.id) }}>
       {m.avatarUrl ? '' : m.name.slice(0, 1)}
     </span>
   );

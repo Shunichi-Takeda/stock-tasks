@@ -15,6 +15,7 @@ export interface PatchLike {
   status?: string;
   deadline?: string | null;
   ownerIds?: number[];
+  requesterId?: number;
   meta?: Partial<TaskMeta>;
   stockId?: number;
 }
@@ -27,6 +28,7 @@ export function changedOnly<P extends PatchLike>(patch: P, base: Task): P {
   if (out.status !== undefined && out.status === base.status) delete out.status;
   if (out.deadline !== undefined && (out.deadline || null) === (base.deadline || null)) delete out.deadline;
   if (out.ownerIds !== undefined && sameSet(out.ownerIds, base.ownerIds)) delete out.ownerIds;
+  if (out.requesterId !== undefined && out.requesterId === base.requesterId) delete out.requesterId;
   if (out.stockId !== undefined && out.stockId === base.stockId) delete out.stockId;
   if (out.meta) {
     const meta: Partial<TaskMeta> = {};
@@ -43,7 +45,7 @@ export function changedOnly<P extends PatchLike>(patch: P, base: Task): P {
 }
 
 const LABEL: Record<string, string> = {
-  title: '件名', note: '備考', status: '状態', deadline: '期限', ownerIds: '担当者',
+  title: '件名', note: '備考', status: '状態', deadline: '期限', ownerIds: '担当者', requesterId: '依頼者',
   start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ',
 };
 
@@ -63,6 +65,7 @@ export function overwritten(patch: PatchLike, base: Task, now: Task): string[] {
   check('status', base.status, now.status, patch.status);
   if (patch.deadline !== undefined) check('deadline', base.deadline || null, now.deadline || null, patch.deadline || null);
   check('ownerIds', base.ownerIds, now.ownerIds, patch.ownerIds, true);
+  check('requesterId', base.requesterId, now.requesterId, patch.requesterId);
   check('stockId', base.stockId, now.stockId, patch.stockId);
   for (const k of Object.keys(patch.meta ?? {}) as (keyof TaskMeta)[]) {
     if (k === 'rank' || k === 'status' || !LABEL[k]) continue;
@@ -77,6 +80,7 @@ const pickList = <T,>(base: T | undefined, mine: T, theirs: T | undefined): T =>
 
 function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | undefined): Scheme {
   const cal = pickList(base?.cal ?? '', mine.cal ?? '', theirs ? theirs.cal ?? '' : undefined);
+  const post = pickList(base ? base.post !== false : undefined, mine.post !== false, theirs ? theirs.post !== false : undefined);
   // 優先する部署は、空なら項目ごと持たない
   const depts = pickList(base?.depts ?? [], mine.depts ?? [], theirs ? theirs.depts ?? [] : undefined);
   return {
@@ -85,6 +89,7 @@ function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | un
     categories: pickList(base?.categories, mine.categories, theirs?.categories),
     ...(depts.length ? { depts } : {}),
     ...(cal ? { cal: cal as Scheme['cal'] } : {}),
+    ...(post ? {} : { post: false }),
   };
 }
 
