@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportRows, importRows } from '../src/io/exchange';
 import { parseCsv, toCsv } from '../src/io/csv';
-import { monthGrid, normalizeDate, parseYmd, weekGrid, ymd } from '../src/model/dates';
+import { monthAnchor, monthGrid, normalizeDate, parseYmd, weekGrid, weekMonth, weekStart, ymd } from '../src/model/dates';
 import { DEFAULT_STATE, applyFilter, decodeState, encodeState } from '../src/model/filter';
 import { joinComment, resolveStatus, splitComment, toTask } from '../src/model/meta';
 import { DEFAULT_CONFIG, type StockTask } from '../src/model/types';
@@ -71,6 +71,23 @@ describe('日付', () => {
     expect(ymd(g[g.length - 1])).toBe('2027-01-03');
     expect(g.length % 7).toBe(0);
     expect(weekGrid(parseYmd('2026-12-13')).map(ymd)[0]).toBe('2026-12-07');
+  });
+  it('週の並び: 日曜始まり・平日のみ', () => {
+    // 2026-12-13 は日曜
+    expect(weekGrid(parseYmd('2026-12-13'), 'sun').map(ymd)).toEqual(['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']);
+    expect(weekGrid(parseYmd('2026-12-13'), 'wd').map(ymd)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+    expect(ymd(weekStart(parseYmd('2026-12-13')))).toBe('2026-12-07');
+  });
+  it('月表示でいちばん上に出す週と、その週が何月の週か', () => {
+    // 2026-12-01 は火曜
+    expect(ymd(monthAnchor(parseYmd('2026-12-20')))).toBe('2026-11-30');
+    expect(ymd(monthAnchor(parseYmd('2026-12-20'), 'sun'))).toBe('2026-11-29');
+    expect(weekMonth(parseYmd('2026-11-30'))).toBe('2026-12');
+    expect(weekMonth(parseYmd('2026-11-23'))).toBe('2026-11');
+    // 2026-08-01 は土曜。平日のみでは、1日を含む週に8月の日が出ないので次の週
+    expect(ymd(monthAnchor(parseYmd('2026-08-15'), 'wd'))).toBe('2026-08-03');
+    expect(weekMonth(parseYmd('2026-07-27'), 'wd')).toBe('2026-07');
+    expect(ymd(monthAnchor(parseYmd('2026-08-15'), 'mon'))).toBe('2026-07-27');
   });
   it('書き方の違う日付を読む', () => {
     expect(normalizeDate('2026/1/5')).toBe('2026-01-05');

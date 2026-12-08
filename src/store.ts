@@ -1,3 +1,4 @@
+import { isWeekLayout } from './model/dates';
 import { joinComment, resolveProject, splitComment, toTask } from './model/meta';
 import { changedOnly, mergeConfig, overwritten } from './model/merge';
 import { schemeOf, validScheme } from './model/scheme';
@@ -21,6 +22,7 @@ type Global = Omit<Config, 'schemes'>;
 const pick = (c: Scheme): Scheme => ({
   statuses: c.statuses, priorities: c.priorities ?? [], categories: c.categories ?? [],
   ...(Array.isArray(c.depts) && c.depts.length ? { depts: c.depts.filter((x) => typeof x === 'number') } : {}),
+  ...(isWeekLayout(c.cal) ? { cal: c.cal } : {}),
 });
 
 export function parseGlobal(comment: string | null): Global | null {

@@ -1,9 +1,9 @@
-import { Markdown } from './Markdown';
+import { MarkdownEditor } from './MarkdownEditor';
 import { SearchPick } from './Pick';
 import type { MessageHit, NoteHit } from '../stock/api';
 import { useState } from 'preact/hooks';
 import { resolveStatus } from '../model/meta';
-import { ymd } from '../model/dates';
+import { addDays, dueLabel, periodEnd, ymd, type DuePrecision } from '../model/dates';
 import { schemeOf } from '../model/scheme';
 import type { Task } from '../model/types';
 import { groupMembers } from '../model/members';
@@ -11,6 +11,14 @@ import { MemberOptions, Modal, type Actions, type Data } from './common';
 
 /** タスクの編集と新規作成。task が null なら新規。 */
 const MD_KEY = 'stock-tasks:note-md';
+const DUE_CHOICES: [string, string][] = [['w0', '今週中'], ['w1', '来週中'], ['m0', '今月中'], ['m1', '来月中']];
+/** 選択肢（w0・w1・m0・m1）が指す期間の中の1日 */
+function dueBase(v: string): Date {
+  const now = new Date();
+  if (v[0] === 'm') return new Date(now.getFullYear(), now.getMonth() + Number(v[1]), 1);
+  // 土日に「今週中」を選んだら、次の金曜
+  return addDays(periodEnd('w', now), 7 * Number(v[1]));
+}
 
 export function TaskDialog(p: {
   task: Task | null; defaultProject?: string; defaultParent?: number; data: Data; actions: Actions; teamDomain: string;
@@ -24,6 +32,16 @@ export function TaskDialog(p: {
   const f = cfg.fields;
   const [status, setStatus] = useState(t?.status ?? schemeOf(cfg, p.defaultProject || null).statuses[0].id);
   const [deadline, setDeadline] = useState(t?.deadline ?? '');
+  // 期限日の粗さ（''＝その日）。「今週中」「今月中」は、その期間の最後の日を期限日に入れる
+  const [due, setDue] = useState<DuePrecision | ''>(t?.deadline ? t.meta.due ?? '' : '');
+  const dueChoice = !due || !deadline ? 'd' : DUE_CHOICES.find(([v]) => v[0] === due && ymd(periodEnd(due, dueBase(v))) === deadline)?.[0] ?? 'keep';
+  const pickDue = (v: string) => {
+    if (v === 'keep') return;
+    if (v === 'd') return setDue('');
+    const prec = v[0] as DuePrecision;
+    setDue(prec);
+    setDeadline(ymd(periodEnd(prec, dueBase(v))));
+  };
   // 新しいタスクの開始日は、今日を入れておく（要らなければ消せる）
   const [start, setStart] = useState(t ? t.meta.start ?? '' : ymd(new Date()));
   const [est, setEst] = useState(t?.meta.est != null ? String(t.meta.est) : '');
@@ -43,8 +61,8 @@ export function TaskDialog(p: {
   const [chat, setChat] = useState<{ group: number; msg?: number; text?: string } | null>(
     t?.meta.chat ? { group: t.meta.chat, msg: t.meta.chatMsg, text: t.meta.chatText } : null,
   );
-  // 備考を Markdown として表示するか（編集と切り替える。選んだ側を次回も使う）
-  const [md, setMd] = useState(() => !!t && localStorage.getItem(MD_KEY) === '1');
+  // 備考を、マークダウンの見た目で編集するか、文字のまま編集するか（選んだ側を次回も使う）
+  const [md, setMd] = useState(() => localStorage.getItem(MD_KEY) === '1');
   const toggleMd = (on: boolean) => {
     setMd(on);
     localStorage.setItem(MD_KEY, on ? '1' : '0');
@@ -85,6 +103,7 @@ export function TaskDialog(p: {
     // 使わない設定の項目は送らない（備考に残っている値を消さない）
     const meta = {
       ...(f.start ? { start: start || undefined } : {}),
+      due: deadline && due ? due : undefined,
       ...(f.est ? { est: numOrUndef(est) } : {}),
       ...(f.act ? { act: numOrUndef(act) } : {}),
       ...(f.prio ? { prio: prio || undefined } : {}),
@@ -164,7 +183,22 @@ export function TaskDialog(p: {
           </>
         ) : <><span /><span /></>}
         <label>期限日</label>
-        <input type="date" value={deadline} onInput={(e) => setDeadline(e.currentTarget.value)} />
+        <div class="duebox">
+          <select value={dueChoice} onChange={(e) => pickDue(e.currentTarget.value)} title="はっきり決まっていない期限は、「今週中」「今月中」のように入れられます">
+            <option value="d">日付を指定</option>
+            {DUE_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            {dueChoice === 'keep' && <option value="keep">{dueLabel(deadline, due as DuePrecision, new Date())}</option>}
+          </select>
+          <input
+            type="date"
+            value={deadline}
+            onInput={(e) => {
+              // 日付をじかに選んだら、その日が期限
+              setDeadline(e.currentTarget.value);
+              setDue('');
+            }}
+          />
+        </div>
 
         {(f.est || f.act) && (
           <>
@@ -250,14 +284,12 @@ export function TaskDialog(p: {
         <label>
           備考
           <div class="tabs mini">
-            <button type="button" class={md ? '' : 'on'} onClick={() => toggleMd(false)}>編集</button>
-            <button type="button" class={md ? 'on' : ''} onClick={() => toggleMd(true)} title="Markdown として表示">表示</button>
+            <button type="button" class={md ? '' : 'on'} onClick={() => toggleMd(false)} title="書いた文字のまま編集する">テキスト</button>
+            <button type="button" class={md ? 'on' : ''} onClick={() => toggleMd(true)} title="見出し・箇条書き・表などの見た目のまま編集する">マークダウン</button>
           </div>
         </label>
         {md ? (
-          <div class="wide mdbox" onDblClick={() => toggleMd(false)} title="ダブルクリックで編集">
-            {note.trim() ? <Markdown text={note} /> : <span class="hint">（備考はありません）</span>}
-          </div>
+          <MarkdownEditor value={note} onChange={setNote} />
         ) : (
           <textarea class="wide" value={note} placeholder="Markdown で書けます（# 見出し、- 箇条書き、- [ ] チェック、**太字**、[文字](URL)）" onInput={(e) => setNote(e.currentTarget.value)} />
         )}

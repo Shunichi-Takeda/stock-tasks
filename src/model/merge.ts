@@ -44,7 +44,7 @@ export function changedOnly<P extends PatchLike>(patch: P, base: Task): P {
 
 const LABEL: Record<string, string> = {
   title: '件名', note: '備考', status: '状態', deadline: '期限', ownerIds: '担当者',
-  start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク',
+  start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ',
 };
 
 /**
@@ -76,6 +76,7 @@ export function overwritten(patch: PatchLike, base: Task, now: Task): string[] {
 const pickList = <T,>(base: T | undefined, mine: T, theirs: T | undefined): T => (theirs === undefined || !same(base, mine) ? mine : theirs);
 
 function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | undefined): Scheme {
+  const cal = pickList(base?.cal ?? '', mine.cal ?? '', theirs ? theirs.cal ?? '' : undefined);
   // 優先する部署は、空なら項目ごと持たない
   const depts = pickList(base?.depts ?? [], mine.depts ?? [], theirs ? theirs.depts ?? [] : undefined);
   return {
@@ -83,6 +84,7 @@ function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | un
     priorities: pickList(base?.priorities, mine.priorities, theirs?.priorities),
     categories: pickList(base?.categories, mine.categories, theirs?.categories),
     ...(depts.length ? { depts } : {}),
+    ...(cal ? { cal: cal as Scheme['cal'] } : {}),
   };
 }
 

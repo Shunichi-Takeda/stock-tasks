@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { cloneScheme, schemeOf, validScheme } from '../model/scheme';
 import type { Config, Department, Fields, Member, OptionDef, ProjectDef, Scheme, StatusDef, Task } from '../model/types';
+import { WEEK_LAYOUTS, type WeekLayout } from '../model/dates';
 import type { Store } from '../store';
 import { Modal, type Actions, type Data } from './common';
 import { ImportExport } from './ImportExport';
@@ -129,6 +130,14 @@ function SchemeEditor(p: { scheme: Scheme; fields: Fields; departments: Departme
           </button>
         </>
       )}
+
+      <h3>カレンダーの週の並び（初期値）</h3>
+      <div class="row">
+        <select value={s.cal ?? 'mon'} onChange={(e) => p.onChange({ ...s, cal: e.currentTarget.value === 'mon' ? undefined : (e.currentTarget.value as WeekLayout) })}>
+          {WEEK_LAYOUTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+      </div>
+      <div class="hint">カレンダーを開いたときの並びです。各自が、カレンダーの画面で自分用に選び直せます。</div>
 
       <DeptEditor depts={s.depts ?? []} departments={p.departments} members={p.members} onChange={(depts) => p.onChange({ ...s, depts })} />
     </>

@@ -3,7 +3,7 @@ import type { Task } from './types';
 
 export { NO_PROJECT };
 
-export type View = 'board' | 'cal' | 'dash';
+export type View = 'board' | 'cal' | 'gantt' | 'dash';
 export type CalMode = 'month' | 'week';
 
 /** 画面の状態。すべて URL のハッシュに載せるので、URL を渡せば同じ画面が開く。 */
@@ -25,6 +25,9 @@ export interface ViewState {
   date: string;
   /** 分析で見る対象。''＝自分、'u:<id>'＝その人、'j:<id>'＝そのプロジェクト（'j:-' はプロジェクトなし） */
   dash: string;
+  /** ガントのまとめ方（プロジェクトごと・担当者ごと）と、横の幅（週・月・3か月） */
+  gBy: 'proj' | 'owner';
+  gScale: 'w' | 'm' | 'q';
   /** 開いているタスク */
   task: number | null;
 }
@@ -42,6 +45,8 @@ export const DEFAULT_STATE: ViewState = {
   calMode: 'month',
   date: '',
   dash: '',
+  gBy: 'proj',
+  gScale: 'm',
   task: null,
 };
 
@@ -66,6 +71,11 @@ export function encodeState(s: ViewState): string {
     if (s.date) p.set('d', s.date);
   }
   if (s.view === 'dash' && s.dash) p.set('a', s.dash);
+  if (s.view === 'gantt') {
+    if (s.gBy !== 'proj') p.set('g', s.gBy);
+    if (s.gScale !== 'm') p.set('z', s.gScale);
+    if (s.date) p.set('d', s.date);
+  }
   if (s.task != null) p.set('t', String(s.task));
   return `${HASH_PREFIX}?${p.toString()}`;
 }
@@ -79,7 +89,9 @@ export function decodeState(hash: string): ViewState | null {
     : DEFAULT_STATE.owners;
   const t = Number(p.get('t'));
   return {
-    view: p.get('v') === 'cal' ? 'cal' : p.get('v') === 'dash' ? 'dash' : 'board',
+    view: p.get('v') === 'cal' ? 'cal' : p.get('v') === 'dash' ? 'dash' : p.get('v') === 'gantt' ? 'gantt' : 'board',
+    gBy: p.get('g') === 'owner' ? 'owner' : 'proj',
+    gScale: p.get('z') === 'w' ? 'w' : p.get('z') === 'q' ? 'q' : 'm',
     dash: /^(u:\d+|j:[A-Za-z0-9_.-]+)$/.test(p.get('a') ?? '') ? (p.get('a') as string) : '',
     owners,
     statuses: list(p.get('s')),

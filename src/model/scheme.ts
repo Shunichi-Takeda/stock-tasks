@@ -12,6 +12,7 @@ export const cloneScheme = (s: Scheme): Scheme => ({
   priorities: s.priorities.map((x) => ({ ...x })),
   categories: s.categories.map((x) => ({ ...x })),
   ...(s.depts?.length ? { depts: [...s.depts] } : {}),
+  ...(s.cal ? { cal: s.cal } : {}),
 });
 
 const union = <T extends OptionDef>(lists: T[][]): T[] => {
@@ -38,6 +39,8 @@ export function mergedScheme(config: Config, projects: string[]): Scheme {
     categories: union(list.map((s) => s.categories)),
     // 優先する部署は、プロジェクトの順に足し合わせる
     depts: [...new Set(list.flatMap((s) => s.depts ?? []))],
+    // カレンダーの週の並びは、決めてあるプロジェクトのうち最初のもの
+    cal: list.find((s) => s.cal)?.cal,
   };
 }
 

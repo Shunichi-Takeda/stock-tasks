@@ -4,6 +4,7 @@ import { mergedScheme } from '../model/scheme';
 import type { Store } from '../store';
 import { Board } from './Board';
 import { Calendar } from './Calendar';
+import { Gantt } from './Gantt';
 import { orderMembers } from '../model/members';
 import { MultiSelect, fmtH } from './common';
 import { Settings } from './Settings';
@@ -105,6 +106,7 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         <div class="tabs">
           <button class={state.view === 'board' ? 'on' : ''} onClick={() => set({ view: 'board' })}>ボード</button>
           <button class={state.view === 'cal' ? 'on' : ''} onClick={() => set({ view: 'cal' })}>カレンダー</button>
+          <button class={state.view === 'gantt' ? 'on' : ''} title="いつからいつまでかを、横棒で見ます" onClick={() => set({ view: 'gantt' })}>ガント</button>
           <button class={state.view === 'dash' ? 'on' : ''} onClick={() => set({ view: 'dash' })}>分析</button>
         </div>
         <button class="btn blue" onClick={() => setDialog('new')}>＋ タスクの追加</button>
@@ -187,6 +189,13 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
           <Dashboard data={snap} subject={state.dash} onSubject={(dash) => set({ dash })} onOpen={(task) => set({ task })} closedLoaded={snap.closedLoaded} />
         ) : state.view === 'board' ? (
           <Board tasks={filtered} scheme={scheme} data={snap} actions={store} showClosed={state.closed} onOpen={(task) => set({ task })} />
+        ) : state.view === 'gantt' ? (
+          <Gantt
+            scheme={scheme} tasks={filtered} data={snap} actions={store}
+            by={state.gBy} scale={state.gScale} date={state.date}
+            onNav={(patch) => set(patch)}
+            onOpen={(task) => set({ task })}
+          />
         ) : (
           <Calendar
             scheme={scheme}

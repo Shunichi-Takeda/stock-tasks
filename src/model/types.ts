@@ -1,3 +1,4 @@
+import type { DuePrecision, WeekLayout } from './dates';
 /** Stock の内部 API が返すタスク（snake_case のまま受ける）。 */
 export interface StockTask {
   id: number;
@@ -45,6 +46,8 @@ export interface TaskMeta {
   chatText?: string;
   /** 親タスクの id（親子は1段まで。子を持つタスクは子になれない） */
   parent?: number;
+  /** 期限日の粗さ。w＝その週のうち、m＝その月のうち（期限日には、その期間の最後の日を入れる）。無ければ、その日 */
+  due?: DuePrecision;
   /** 取り込み元のキー（例: NAREKAN_DEV-123、PROJ-45） */
   src?: string;
 }
@@ -101,6 +104,8 @@ export interface Scheme {
   categories: OptionDef[];
   /** 担当者などの選択肢で、優先して出す部署の id（上から順）。空・無しなら部署で分けない */
   depts?: number[];
+  /** カレンダーの週の並びの初期値。無ければ月曜始まり。各自が画面で選び直せる */
+  cal?: WeekLayout;
 }
 
 /** 拡張項目を使うかどうか（チーム全体で共通）。 */

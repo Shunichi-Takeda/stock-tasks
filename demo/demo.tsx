@@ -5,6 +5,7 @@
  */
 import { render } from 'preact';
 import { DEFAULT_STATE, decodeState, encodeState, type ViewState } from '../src/model/filter';
+import { addDays, periodEnd, ymd } from '../src/model/dates';
 import { joinComment } from '../src/model/meta';
 import { DEFAULT_CONFIG, type Config, type StockTask, type TaskMeta } from '../src/model/types';
 import { CONFIG_TITLE, Store, globalJson, projectJson, projectTitle } from '../src/store';
@@ -17,6 +18,8 @@ const day = (n: number) => {
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+/** 「今週中」「今月中」の期限日（n 日後を含む週の金曜・月の末日） */
+const dueAt = (p: 'w' | 'm', n: number) => ymd(periodEnd(p, addDays(new Date(), n)));
 const at = (n: number) => `${day(n)}T10:00:00+09:00`;
 
 const departments = [
@@ -62,14 +65,14 @@ config.schemes.p3 = { ...DEFAULT_CONFIG.base, categories: [], depts: [1, 4] };
 
 let seq = 5000;
 const tasks: StockTask[] = [];
-function add(title: string, o: { owner?: number; dl?: number | null; st?: string; closedAgo?: number; created?: number; updated?: number; note?: string; meta?: TaskMeta; stock?: { id: number; group_id: number; title: string } }): number {
+function add(title: string, o: { owner?: number; dl?: number | string | null; st?: string; closedAgo?: number; created?: number; updated?: number; note?: string; meta?: TaskMeta; stock?: { id: number; group_id: number; title: string } }): number {
   const id = ++seq;
   const closed = o.closedAgo != null;
   tasks.push({
     id, company_id: 1, stock_id: o.stock?.id ?? null, title,
     comment: joinComment(o.note ?? '', { status: closed ? 'closed' : o.st, ...o.meta }),
     status: closed ? 'close' : 'open',
-    deadline: o.dl == null ? null : day(o.dl), deadline_time: null, deadline_time_zone: 'Asia/Tokyo',
+    deadline: o.dl == null ? null : typeof o.dl === 'string' ? o.dl : day(o.dl), deadline_time: null, deadline_time_zone: 'Asia/Tokyo',
     requester_id: ME, owners: o.owner ? [{ id: o.owner }] : [], is_stared: false,
     closed_at: closed ? at(-o.closedAgo!) : null, created_at: at(-(o.created ?? 10)), updated_at: at(-(o.updated ?? 1)),
     stock: o.stock ?? null,
@@ -90,25 +93,28 @@ add('キッチンの見積を 2 社から取る', { owner: 103, dl: 4, st: 'open
 add('食洗機の型番を確認する', { owner: 104, closedAgo: 1, created: 6, meta: { proj: 'p1', parent, est: 0.5, act: 0.5 } });
 add('基礎工事の完了検査に立ち会う', { owner: 105, dl: 1, st: 'open', created: 8, meta: { proj: 'p1', prio: 'high', cats: ['site'], est: 3 } });
 add('上棟式の日程を山田様と調整する', { owner: 101, dl: -2, st: 'wait', created: 15, updated: 4, meta: { proj: 'p1', prio: 'high', chat: 301, chatMsg: 4401, chatText: '上棟式ですが、12/20 か 12/21 でご都合いかがでしょうか' } });
-add('サッシを発注する', { owner: 106, dl: 3, st: 'open', created: 4, meta: { proj: 'p1', cats: ['order'], est: 1 } });
+add('サッシを発注する', { owner: 106, dl: dueAt('w', 0), st: 'open', created: 4, meta: { proj: 'p1', cats: ['order'], est: 1, due: 'w' } });
 add('構造図の修正（2 階の窓の位置）', { owner: 104, dl: 9, st: 'doing', created: 7, stock: note1, meta: { proj: 'p1', cats: ['doc'], start: day(0), est: 8, act: 3 } });
 add('地鎮祭の写真をお客様に送る', { owner: 109, dl: -6, st: 'open', created: 30, updated: 22, meta: { proj: 'p1', prio: 'low' } });
 add('電気配線の打ち合わせ', { owner: 107, dl: 13, st: 'open', created: 3, meta: { proj: 'p1', cats: ['site'], start: day(13), est: 2 } });
+add('外壁の色を決める', { owner: 103, dl: dueAt('m', 0), st: 'open', created: 3, meta: { proj: 'p1', start: day(4), due: 'm' } });
+add('上棟の準備（足場・クレーンの手配）', { owner: 105, dl: 18, st: 'open', created: 3, meta: { proj: 'p1', cats: ['site'], start: day(10), est: 12 } });
 add('確認申請の書類を提出する', { owner: 103, closedAgo: 3, created: 20, meta: { proj: 'p1', cats: ['doc'], est: 4, act: 5 } });
 add('地盤調査の報告書を受け取る', { owner: 105, closedAgo: 9, created: 25, meta: { proj: 'p1', cats: ['doc'] } });
 add('資金計画書を作り直す', { owner: 102, closedAgo: 16, created: 30, meta: { proj: 'p1', cats: ['est'] } });
 // さくらベーカリー
 add('厨房機器のレイアウト図を描く', { owner: 103, dl: 5, st: 'doing', created: 9, stock: note2, meta: { proj: 'p2', prio: 'high', cats: ['doc'], start: day(-1), est: 10, act: 4 } });
 add('看板のデザイン案をお見せする', { owner: 104, dl: 0, st: 'wait', created: 11, meta: { proj: 'p2', prio: 'mid' } });
-add('床材のサンプルを取り寄せる', { owner: 106, dl: -1, st: 'open', created: 10, updated: 6, meta: { proj: 'p2', cats: ['order'] } });
-add('保健所へ事前相談に行く', { owner: 102, dl: 8, st: 'open', created: 2, meta: { proj: 'p2', cats: ['doc'], est: 3 } });
-add('解体工事の見積をまとめる', { owner: 105, dl: 7, st: 'doing', created: 6, meta: { proj: 'p2', cats: ['est'], est: 4, act: 1 } });
+add('床材のサンプルを取り寄せる', { owner: 106, dl: -1, st: 'open', created: 10, updated: 6, meta: { proj: 'p2', cats: ['order'], start: day(-8) } });
+add('保健所へ事前相談に行く', { owner: 102, dl: dueAt('w', 7), st: 'open', created: 2, meta: { proj: 'p2', cats: ['doc'], est: 3, due: 'w' } });
+add('解体工事の見積をまとめる', { owner: 105, dl: 7, st: 'doing', created: 6, meta: { proj: 'p2', cats: ['est'], start: day(2), est: 4, act: 1 } });
+add('解体工事', { owner: 105, dl: 24, st: 'open', created: 6, meta: { proj: 'p2', cats: ['site'], start: day(12), est: 40 } });
 add('仮店舗の案内チラシを作る', { owner: 110, dl: null, st: 'open', created: 18, updated: 18, meta: { proj: 'p2', prio: 'low' } });
 add('現地の採寸', { owner: 107, closedAgo: 5, created: 14, meta: { proj: 'p2', cats: ['site'], est: 3, act: 3 } });
 add('改装プランの初回提案', { owner: 103, closedAgo: 11, created: 28, stock: note2, meta: { proj: 'p2' } });
 // 秋の住宅フェア
 add('会場のブースを申し込む', { owner: 101, dl: 3, st: 'doing', created: 6, meta: { proj: 'p3', prio: 'high', est: 1 } });
-add('配布パンフレットを 500 部刷る', { owner: 108, dl: 10, st: 'open', created: 4, meta: { proj: 'p3', est: 2 } });
+add('配布パンフレットを 500 部刷る', { owner: 108, dl: 10, st: 'open', created: 4, meta: { proj: 'p3', start: day(5), est: 2 } });
 add('当日の受付当番を決める', { owner: 108, dl: 12, st: 'open', created: 3, meta: { proj: 'p3' } });
 add('模型を倉庫から出して点検する', { owner: 109, dl: 11, st: 'open', created: 2, meta: { proj: 'p3', prio: 'low' } });
 add('去年の来場者アンケートを集計する', { owner: 102, closedAgo: 2, created: 12, meta: { proj: 'p3', est: 3, act: 2 } });
@@ -207,6 +213,7 @@ void store.init(state.closed || state.view === 'dash').then(async () => {
   await wait(100);
   if (shot === 'task') setState({ ...state, task: parent });
   if (shot === 'new') click('タスクの追加');
+  if (shot === 'due') { click('サッシを発注する', '.card, .card *'); }
   if (shot.startsWith('settings')) {
     click('設定');
     await wait(100);

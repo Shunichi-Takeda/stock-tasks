@@ -1,3 +1,4 @@
+import { isDuePrecision } from './dates';
 import { schemeOf } from './scheme';
 import type { Config, StatusDef, StockTask, Task, TaskMeta } from './types';
 
@@ -23,6 +24,7 @@ interface Wire {
   mi?: number;
   mt?: string;
   pa?: number;
+  dp?: string;
 }
 
 export function splitComment(comment: string | null): { note: string; meta: TaskMeta } {
@@ -45,6 +47,7 @@ export function splitComment(comment: string | null): { note: string; meta: Task
     if (meta.chat && typeof w.mi === 'number') meta.chatMsg = w.mi;
     if (meta.chat && typeof w.mt === 'string') meta.chatText = w.mt;
     if (typeof w.pa === 'number' && Number.isInteger(w.pa) && w.pa > 0) meta.parent = w.pa;
+    if (isDuePrecision(w.dp)) meta.due = w.dp;
     return { note: text.slice(0, m.index).replace(/\s+$/, ''), meta };
   } catch {
     // 壊れた行は備考として扱い、触らない
@@ -67,6 +70,7 @@ export function joinComment(note: string, meta: TaskMeta): string {
   if (meta.chat && meta.chatMsg) w.mi = meta.chatMsg;
   if (meta.chat && meta.chatText) w.mt = meta.chatText.slice(0, 60);
   if (meta.parent) w.pa = meta.parent;
+  if (meta.due) w.dp = meta.due;
   const body = note.replace(/\s+$/, '');
   if (Object.keys(w).length === 0) return body;
   return (body ? body + '\n' : '') + `[st:${JSON.stringify(w)}]`;

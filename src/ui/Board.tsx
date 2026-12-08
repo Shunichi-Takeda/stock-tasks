@@ -1,3 +1,4 @@
+import { dueText } from '../model/dates';
 import { useState, useMemo } from 'preact/hooks';
 import { ymd } from '../model/dates';
 import { planInsert, sortColumn } from '../model/order';
@@ -70,7 +71,7 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
         {cats.map((c) => <span key={c.id} class="tag" style={{ background: c.color }}>{c.name}</span>)}
         <span class="grow" />
         {f.est && t.meta.est != null && <span title="予定工数">{fmtH(t.meta.est)}h</span>}
-        {t.deadline && <span class={`due${late ? ' late' : ''}`}>{late ? '🔥 ' : ''}{t.deadline.slice(5).replace('-', '/')}</span>}
+        {t.deadline && <span class={`due${late ? ' late' : ''}`}>{late ? '🔥 ' : ''}{dueText(t.deadline, t.meta.due, new Date())}</span>}
       </div>
     </div>
   );

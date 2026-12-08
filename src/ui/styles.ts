@@ -61,9 +61,13 @@ button { cursor: pointer; }
 .card:hover { border-color: #aaa; }
 .card .jump { text-decoration: none; font-size: 12px; opacity: .7; }
 .card .jump:hover { opacity: 1; }
-.tabs.mini { display: flex; width: fit-content; margin-top: 4px; }
-.tabs.mini button { padding: 1px 8px; font-size: 11px; }
+.tabs.mini { display: flex; flex-direction: column; width: fit-content; margin-top: 4px; }
+.tabs.mini button { padding: 2px 8px; font-size: 11px; white-space: nowrap; text-align: left; }
+.tabs.mini button + button { border-left: 0; border-top: 1px solid #ddd; }
 .mdbox { border: 1px solid #ddd; border-radius: 4px; padding: 6px 10px; min-height: 120px; max-height: 320px; overflow-y: auto; background: #fafafa; }
+.mdbox.editable { background: #fff; border-color: #ccc; outline: none; cursor: text; white-space: pre-wrap; }
+.mdbox.editable:focus { border-color: #387ef5; box-shadow: 0 0 0 2px rgba(56,126,245,.2); }
+.mdbox.editable:empty::before { content: '見た目のまま書けます。「# 」で見出し、「- 」で箇条書き（欄の外を押すと整います）'; color: #aaa; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md pre, .md blockquote { margin: 0 0 8px; }
 .md h3, .md h4, .md h5, .md h6 { margin: 10px 0 6px; font-weight: bold; }
@@ -153,8 +157,11 @@ button { cursor: pointer; }
 /* カレンダー */
 .calnav { display: flex; align-items: center; gap: 8px; padding: 8px 16px; }
 .calnav b { font-size: 15px; min-width: 150px; }
-.cal { display: grid; grid-template-columns: repeat(7, minmax(120px, 1fr)); border-top: 1px solid #ddd; border-left: 1px solid #ddd; margin: 0 16px 16px; }
-.cal .dow { background: #efefef; text-align: center; color: #777; padding: 2px; border-right: 1px solid #ddd; border-bottom: 1px solid #ddd; font-size: 12px; }
+.calwrap { display: flex; flex-direction: column; height: 100%; }
+.calnav select { height: 28px; border: 1px solid #ccc; border-radius: 4px; background: #fff; }
+.calscroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(120px, 1fr)); border-left: 1px solid #ddd; margin: 0 16px 16px; }
+.cal .dow { position: sticky; top: 0; z-index: 1; border-top: 1px solid #ddd; background: #efefef; text-align: center; color: #777; padding: 2px; border-right: 1px solid #ddd; border-bottom: 1px solid #ddd; font-size: 12px; }
 .day { min-height: 110px; padding: 2px 4px 6px; border-right: 1px solid #ddd; border-bottom: 1px solid #ddd; display: flex; flex-direction: column; gap: 2px; }
 .cal.week .day { min-height: 420px; }
 .day.out { background: #fafafa; }
@@ -166,6 +173,7 @@ button { cursor: pointer; }
 .day .sum { margin-left: auto; font-size: 11px; color: #999; }
 .day .hd { display: flex; align-items: center; }
 .chip { display: flex; align-items: center; gap: 4px; border-left: 4px solid #999; background: #f5f5f5; border-radius: 3px; padding: 1px 6px; font-size: 12px; cursor: pointer; overflow: hidden; white-space: nowrap; }
+.chip.fz { border: 1px dashed #999; border-left: 4px solid #999; background: #fff; }
 .chip span.t { overflow: hidden; text-overflow: ellipsis; }
 .chip.mid { opacity: .55; }
 .chip.done span.t { text-decoration: line-through; color: #999; }
@@ -185,6 +193,9 @@ button { cursor: pointer; }
 .form { display: grid; grid-template-columns: 110px 1fr 110px 1fr; gap: 10px 12px; align-items: center; }
 .form > label { color: #777; align-self: start; padding-top: 5px; }
 .form .wide { grid-column: 2 / 5; }
+.form .duebox { display: flex; gap: 6px; min-width: 0; }
+.form .duebox select { width: auto; flex: none; max-width: 50%; }
+.form .duebox input { flex: 1; min-width: 0; }
 .form input[type=text], .form input[type=date], .form input[type=number], .form select, .form textarea, .set input[type=text] { width: 100%; border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; background: #fff; }
 .form textarea { min-height: 120px; resize: vertical; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 12px; max-height: 96px; overflow: auto; }
@@ -199,4 +210,49 @@ table.pv { border-collapse: collapse; width: 100%; font-size: 12px; }
 table.pv th, table.pv td { border: 1px solid #ddd; padding: 3px 6px; text-align: left; }
 table.pv th { background: #efefef; color: #777; white-space: nowrap; }
 table.pv td:not(:nth-child(2)) { white-space: nowrap; }
+/* ガント */
+.gwrap { display: flex; flex-direction: column; height: 100%; }
+.gwrap .calnav { flex-wrap: wrap; }
+.ghl { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
+.ghl.late { background: #fdecea; color: #b3261e; }
+.ghl.ok { background: #eaf5ec; color: #2e7d32; }
+.gscroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid #ddd; }
+.ginner { position: relative; min-height: 100%; }
+.ghead { position: sticky; top: 0; z-index: 4; display: flex; background: #efefef; border-bottom: 1px solid #ddd; }
+.ghead .gl { background: #efefef; color: #777; font-size: 12px; align-items: flex-end; padding-bottom: 4px; z-index: 5; }
+.gcells { display: flex; height: 22px; }
+.gcells span { flex: none; box-sizing: border-box; border-left: 1px solid #ddd; padding: 2px 4px; font-size: 11px; color: #777; white-space: nowrap; overflow: hidden; }
+.gcells span.now { background: #387ef5; color: #fff; }
+.gl { position: sticky; left: 0; z-index: 3; flex: none; box-sizing: border-box; width: 280px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: #fff; border-right: 1px solid #ddd; cursor: pointer; overflow: hidden; white-space: nowrap; }
+.gl.child { padding-left: 30px; }
+.gl.done .gtitle { color: #999; }
+.gl .tw { width: 12px; color: #777; }
+.gl .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.gtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gsub { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: #999; }
+.grow-g, .grow-t { display: flex; border-bottom: 1px solid #eee; position: relative; }
+.grow-g { background: #f7f7f9; }
+.grow-g .gl { background: #f7f7f9; width: auto; min-width: 280px; border-right: 0; overflow: visible; }
+.grow-t:hover, .grow-t:hover .gl { background: #f5f9ff; }
+.glatetxt { color: #b3261e; }
+.gt { position: relative; flex: none; z-index: 1; display: flex; align-items: flex-start; }
+.gweekend { position: absolute; bottom: 0; background: #f6f6f6; }
+.gtoday { position: absolute; bottom: 0; width: 2px; background: #c62828; z-index: 2; pointer-events: none; }
+.gdates { position: relative; }
+.gnow { position: absolute; top: 4px; transform: translateX(-50%); background: #c62828; color: #fff; font-size: 10px; line-height: 14px; padding: 0 6px; border-radius: 7px; white-space: nowrap; z-index: 1; }
+.gbar { position: absolute; top: 6px; height: 18px; cursor: grab; touch-action: none; user-select: none; }
+.gbar.drag { cursor: grabbing; opacity: .75; z-index: 3; }
+.gbar.ms { display: flex; align-items: center; justify-content: center; }
+.gdia { width: 12px; height: 12px; transform: rotate(45deg); border-radius: 2px; }
+.gsolid { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.gfuzzy { position: absolute; right: 0; top: 0; bottom: 0; box-sizing: border-box; border: 2px dashed; border-radius: 4px; background: #fff; font-size: 10px; line-height: 14px; text-align: center; overflow: hidden; white-space: nowrap; }
+.gh { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.gh.l { left: 0; } .gh.r { right: 0; }
+.gbar:hover .gh { background: rgba(0,0,0,.18); }
+.glate { position: absolute; top: 13px; height: 4px; background: #c62828; border-radius: 2px; }
+.gtray { border-top: 1px solid #ddd; background: #fafafa; padding: 6px 16px 8px; max-height: 92px; overflow-y: auto; }
+.gchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.gchip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; border: 1px solid #ccc; border-radius: 3px; padding: 1px 8px; font-size: 12px; cursor: grab; }
+.goff { position: sticky; left: 288px; margin-top: 5px; flex: none; height: 20px; border: 0; background: none; color: #999; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.goff:hover { color: #387ef5; }
 `;

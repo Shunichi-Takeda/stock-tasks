@@ -53,6 +53,14 @@ describe('優先する部署の保存と突き合わせ', () => {
     expect(mergeConfig(cfg([1]), cfg([1, 3]), cfg([2, 1])).schemes.p1.depts).toEqual([1, 3]);
   });
 
+  it('カレンダーの週の並びも、プロジェクトの設定に入れて読み戻せる', () => {
+    const c: Config = { ...cfg(), schemes: { p1: { ...DEFAULT_CONFIG.base, cal: 'wd' } } };
+    expect(parseProject(projectJson(c, 'p1'))?.scheme.cal).toBe('wd');
+    expect(parseProject(projectJson(cfg(), 'p1'))?.scheme.cal).toBeUndefined();
+    expect(mergedScheme(c, ['p1']).cal).toBe('wd');
+    expect(mergedScheme(c, []).cal).toBe('wd');
+    expect(mergeConfig(cfg(), cfg(), c).schemes.p1.cal).toBe('wd');
+  });
   it('複数のプロジェクトをまとめて見るときは、プロジェクトの順に足し合わせる', () => {
     const c: Config = {
       ...DEFAULT_CONFIG,
