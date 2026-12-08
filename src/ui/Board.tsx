@@ -102,6 +102,9 @@ export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: A
   const [over, setOver] = useState<{ col: string; index: number } | null>(null);
   const family = useMemo(() => familyOf(p.data.tasks), [p.data.tasks]);
   const cols = p.scheme.statuses.filter((s) => p.showClosed || !s.closed);
+  // 完了を含めないときも、完了の列は落とし先（破線の枠）だけ出す。落とすと完了になり、ボードから消える
+  const slots = p.showClosed ? [] : p.scheme.statuses.filter((s) => s.closed);
+  const [overSlot, setOverSlot] = useState<string | null>(null);
 
   /** マウスの高さから、列の何番目に入れるかを決める。動かしているカード自身は数えない。 */
   const indexAt = (e: DragEvent, list: Task[], dragId: number): number => {
@@ -183,6 +186,33 @@ export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: A
           </section>
         );
       })}
+      {slots.map((s) => (
+        <section
+          key={s.id}
+          class={`col slotcol${overSlot === s.id ? ' over' : ''}`}
+          onDragEnter={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer!.dropEffect = 'move';
+            if (overSlot !== s.id) setOverSlot(s.id);
+          }}
+          onDragLeave={(e) => {
+            if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOverSlot(null);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOverSlot(null);
+            const id = Number(e.dataTransfer!.getData('text/plain'));
+            const t = p.tasks.find((x) => x.id === id);
+            if (t && t.status !== s.id) p.actions.update(id, { status: s.id }).catch(() => {}); // エラーは画面上部に出る
+          }}
+        >
+          <header>
+            <span class="pill" style={{ background: s.color }}>{s.name}</span>
+          </header>
+          <div class="slot">ここに動かすと「{s.name}」になります<br /><span class="hint">（「完了を含める」で一覧を表示）</span></div>
+        </section>
+      ))}
     </div>
   );
 }

@@ -10,5 +10,3 @@ export function alive(): boolean {
     return false;
   }
 }
-
-export const RELOAD_MESSAGE = 'Stock Tasks が更新されました。ページを読み込み直してください。';

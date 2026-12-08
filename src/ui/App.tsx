@@ -197,6 +197,12 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         <button class="btn" onClick={copyUrl}>{copied ? 'コピーしました' : 'URL をコピー'}</button>
       </div>
 
+      {snap.stale && (
+        <div class="info">
+          Stock Tasks の新しい版が入りました。このページはそのまま使えますが、他の人の変更の取り込みは止めています。
+          <button class="btn" onClick={() => location.reload()}>読み込み直して新しい版にする</button>
+        </div>
+      )}
       {snap.error && (
         <div class="err">
           {snap.error} <button class="btn link" onClick={() => store.setError(null)}>閉じる</button>

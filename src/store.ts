@@ -68,6 +68,8 @@ export interface Snapshot extends Data {
   /** 件数の上限で読み切れなかった */
   truncated: boolean;
   closedLoaded: boolean;
+  /** 拡張が更新され、このページのスクリプトが古い版になった（定期読み込みは止めてある） */
+  stale: boolean;
 }
 
 export class Store implements Actions {
@@ -83,7 +85,7 @@ export class Store implements Actions {
   private gen = 0;
   snap: Snapshot = {
     myId: 0, members: [], departments: [], folders: [], config: DEFAULT_CONFIG, tasks: [],
-    loading: true, error: null, truncated: false, closedLoaded: false,
+    loading: true, error: null, truncated: false, closedLoaded: false, stale: false,
   };
 
   /** 状態・開始日の変更を、ノートのメッセージに少し待ってからまとめて知らせる */
@@ -134,6 +136,10 @@ export class Store implements Actions {
 
   setError(error: string | null) {
     this.set({ error });
+  }
+
+  markStale() {
+    if (!this.snap.stale) this.set({ stale: true });
   }
 
   async init(withClosed: boolean): Promise<void> {

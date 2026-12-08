@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { RELOAD_MESSAGE, alive } from './alive';
+import { alive } from './alive';
 import { DEFAULT_STATE, HASH_PREFIX, decodeState, encodeState, type ViewState } from './model/filter';
 import { resetNativeConfig, watchNativeModal } from './native';
 import { POLL, shouldPoll } from './poll';
@@ -180,7 +180,7 @@ let polling = false;
 /** 拡張が更新された後の古いスクリプトなら、読み込みをやめてページの読み込み直しを促す */
 function orphaned(): boolean {
   if (alive()) return false;
-  if (store && store.snap.error !== RELOAD_MESSAGE) store.setError(RELOAD_MESSAGE);
+  store?.markStale();
   return true;
 }
 async function poll() {

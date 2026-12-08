@@ -46,12 +46,16 @@ button { cursor: pointer; }
 
 .main { flex: 1; overflow: auto; min-height: 0; }
 .msg { padding: 40px; text-align: center; color: #777; }
+.info { margin: 8px 16px; padding: 6px 12px; border: 1px solid #b9d3f0; border-radius: 4px; color: #2b4a6f; background: #f2f7fd; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .err { margin: 8px 16px; padding: 8px 12px; border: 1px solid #ef473a; border-radius: 4px; color: #c7254e; background: #fdf3f2; white-space: pre-wrap; }
 
 /* ボード */
 .board { display: flex; gap: 12px; padding: 12px 16px; height: 100%; align-items: stretch; min-width: min-content; }
 .col { width: 280px; flex: none; display: flex; flex-direction: column; background: #f0f0f0; border-radius: 4px; }
 .col.over { background: #e6edf8; }
+.col.slotcol { width: 200px; align-self: flex-start; }
+.col .slot { margin: 0 8px 8px; min-height: 84px; border: 2px dashed #bbb; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #888; font-size: 12px; padding: 8px; }
+.col.slotcol.over .slot { border-color: #4a7bd0; color: #2b5ab0; background: #f5f9ff; }
 .col > header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .pill { display: inline-block; border-radius: 12px; padding: 0 10px; line-height: 22px; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .col > header .n { color: #777; }
