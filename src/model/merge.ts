@@ -46,7 +46,7 @@ export function changedOnly<P extends PatchLike>(patch: P, base: Task): P {
 
 const LABEL: Record<string, string> = {
   title: '件名', note: '備考', status: '状態', deadline: '期限', ownerIds: '担当者', requesterId: '依頼者',
-  start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ',
+  start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ', dept: '部署',
 };
 
 /**

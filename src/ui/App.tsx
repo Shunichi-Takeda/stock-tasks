@@ -75,7 +75,8 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
     return () => window.removeEventListener('mousedown', h, true);
   }, [savedOpen]);
 
-  const filtered = useMemo(() => applyFilter(snap.tasks, state, snap.myId), [snap.tasks, state, snap.myId]);
+  const myDept = snap.members.find((m) => m.id === snap.myId)?.deptId ?? null;
+  const filtered = useMemo(() => applyFilter(snap.tasks, state, snap.myId, myDept), [snap.tasks, state, snap.myId, myDept]);
   const totalEst = filtered.reduce((s, t) => s + (t.meta.est ?? 0), 0);
   const opened = state.task != null ? snap.tasks.find((t) => t.id === state.task) ?? null : null;
 

@@ -119,14 +119,19 @@ export function filterOnly(s: ViewState): ViewState {
   return { ...s, task: null, date: '' };
 }
 
-export function applyFilter(tasks: Task[], s: ViewState, myId: number): Task[] {
+/**
+ * myDept: 自分の部署の id。担当者の「自分」で絞ると、自分の部署に割り当てたタスクも出す
+ * （担当者が決まっていない部署宛てのタスクを、部署の人が自分の仕事として見られるように）。
+ */
+export function applyFilter(tasks: Task[], s: ViewState, myId: number, myDept?: number | null): Task[] {
   const owners = s.owners.map((o) => (o === 'me' ? myId : o));
+  const deptHit = (t: Task) => myDept != null && s.owners.includes('me') && t.meta.dept === myDept;
   const requesters = s.requesters.map((o) => (o === 'me' ? myId : o));
   const q = s.q.trim().toLowerCase();
   return tasks.filter((t) => {
     if (!s.closed && t.stockStatus === 'close') return false;
     if (owners.length) {
-      const hit = owners.some((o) => (o === 0 ? t.ownerIds.length === 0 : t.ownerIds.includes(o)));
+      const hit = owners.some((o) => (o === 0 ? t.ownerIds.length === 0 : t.ownerIds.includes(o))) || deptHit(t);
       if (!hit) return false;
     }
     if (requesters.length && !requesters.includes(t.requesterId ?? 0)) return false;

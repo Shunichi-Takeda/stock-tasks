@@ -25,6 +25,7 @@ interface Wire {
   mt?: string;
   pa?: number;
   dp?: string;
+  dt?: number;
 }
 
 export function splitComment(comment: string | null): { note: string; meta: TaskMeta } {
@@ -48,6 +49,7 @@ export function splitComment(comment: string | null): { note: string; meta: Task
     if (meta.chat && typeof w.mt === 'string') meta.chatText = w.mt;
     if (typeof w.pa === 'number' && Number.isInteger(w.pa) && w.pa > 0) meta.parent = w.pa;
     if (isDuePrecision(w.dp)) meta.due = w.dp;
+    if (typeof w.dt === 'number' && Number.isInteger(w.dt) && w.dt > 0) meta.dept = w.dt;
     return { note: text.slice(0, m.index).replace(/\s+$/, ''), meta };
   } catch {
     // 壊れた行は備考として扱い、触らない
@@ -71,6 +73,7 @@ export function joinComment(note: string, meta: TaskMeta): string {
   if (meta.chat && meta.chatText) w.mt = meta.chatText.slice(0, 60);
   if (meta.parent) w.pa = meta.parent;
   if (meta.due) w.dp = meta.due;
+  if (meta.dept) w.dt = meta.dept;
   const body = note.replace(/\s+$/, '');
   if (Object.keys(w).length === 0) return body;
   return (body ? body + '\n' : '') + `[st:${JSON.stringify(w)}]`;

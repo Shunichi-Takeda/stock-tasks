@@ -85,6 +85,7 @@ export function Gantt(p: {
   const lateCount = rows.filter((r) => r.kind === 'task' && r.bar.late).length;
   const statuses = byId(p.scheme.statuses);
   const names = new Map(p.data.members.map((m) => [m.id, m.name]));
+  const depts = new Map(p.data.departments.map((d) => [d.id, d.name]));
   const projects = byId(p.data.config.projects);
 
   // ── 棒をじかに動かす ──
@@ -282,9 +283,12 @@ export function Gantt(p: {
                 <div class={`gl${r.depth ? ' child' : ''}${r.bar.done ? ' done' : ''}`} onClick={() => p.onOpen(r.task.id)} title={r.task.title}>
                   <span class="gtitle">{r.bar.done ? '✓ ' : ''}{r.task.title}</span>
                   <span class="gsub">
-                    {p.by === 'proj'
-                      ? r.task.ownerIds.map((id) => names.get(id)?.split(/\s/)[0]).filter(Boolean).join('・')
-                      : r.task.project ? projects.get(r.task.project)?.name : ''}
+                    {[
+                      p.by === 'proj'
+                        ? r.task.ownerIds.map((id) => names.get(id)?.split(/\s/)[0]).filter(Boolean).join('・')
+                        : r.task.project ? projects.get(r.task.project)?.name : '',
+                      r.task.meta.dept != null ? depts.get(r.task.meta.dept) : '',
+                    ].filter(Boolean).join('・')}
                   </span>
                 </div>
                 <div class="gt" style={{ width: `${width}px` }}>{bar(r)}</div>

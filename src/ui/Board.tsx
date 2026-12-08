@@ -38,6 +38,7 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
   const f = data.config.fields;
   const prio = f.prio ? scheme.priorities.find((p) => p.id === t.meta.prio) : undefined;
   const proj = data.config.projects.find((p) => p.id === t.project);
+  const dept = t.meta.dept != null ? data.departments.find((d) => d.id === t.meta.dept) : undefined;
   const cats = f.cats ? scheme.categories.filter((c) => (t.meta.cats ?? []).includes(c.id)) : [];
   const late = isLate(t, ymd(new Date()));
   const links = taskLinks(t);
@@ -85,6 +86,7 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
       <div class="btm">
         {requester && <span class="req" title={`依頼者: ${requester.name}`}><Avatar m={requester} /><span class="arrow">▸</span></span>}
         {t.ownerIds.map((id) => <Avatar key={id} m={members.get(id)} />)}
+        {dept && <span class="tag dept" title={`部署: ${dept.name}`}>{dept.name}</span>}
         {proj && <span class="tag proj" style={{ color: proj.color, borderColor: proj.color }} title={`プロジェクト: ${proj.name}`}>{proj.name}</span>}
         {cats.map((c) => <span key={c.id} class="tag" style={{ background: c.color }}>{c.name}</span>)}
         <span class="grow" />

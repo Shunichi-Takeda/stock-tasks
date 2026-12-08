@@ -8,7 +8,7 @@ import { addDays, dueLabel, periodEnd, ymd, type DuePrecision } from '../model/d
 import { schemeOf } from '../model/scheme';
 import type { Task } from '../model/types';
 import { groupMembers } from '../model/members';
-import { MemberOptions, Modal, type Actions, type Data } from './common';
+import { Avatar, MemberOptions, Modal, type Actions, type Data } from './common';
 
 /** タスクの編集と新規作成。task が null なら新規。 */
 const MD_KEY = 'stock-tasks:note-md';
@@ -50,8 +50,10 @@ export function TaskDialog(p: {
   const [prio, setPrio] = useState(t?.meta.prio ?? '');
   const [proj, setProj] = useState(t ? t.project ?? '' : p.defaultProject ?? '');
   const [cats, setCats] = useState<string[]>(t?.meta.cats ?? []);
-  // 担当者は1名（Stock 側で複数付いているタスクは、変えるまでそのまま）
+  // 担当者（複数可）。新しいタスクは自分
   const [owners, setOwners] = useState<number[]>(t?.ownerIds ?? [p.data.myId]);
+  // 割り当てる部署（Stock の部署。1 つ）
+  const [dept, setDept] = useState<number | null>(t?.meta.dept ?? null);
   // 依頼者（誰からの依頼か）。新しいタスクは自分
   const [requester, setRequester] = useState<number | null>(t ? t.requesterId : p.data.myId);
   // 親タスク（1段まで）
@@ -118,6 +120,8 @@ export function TaskDialog(p: {
       ...(f.act ? { act: numOrUndef(act) } : {}),
       ...(f.prio ? { prio: prio || undefined } : {}),
       ...(f.cats ? { cats } : {}),
+      // 部署を読めないときは送らない（備考に残っている値を消さない）
+      ...(p.data.departments.length ? { dept: dept ?? undefined } : {}),
       // キーから自動で決まっているだけのときは、書き込まない（プロジェクトのキーを変えたら追従させる）
       ...(proj !== (t ? t.project ?? '' : '') || t?.meta.proj ? { proj: proj || undefined } : {}),
       chat: chat?.group, chatMsg: chat?.msg, chatText: chat?.text, parent };
@@ -236,18 +240,37 @@ export function TaskDialog(p: {
           <MemberOptions groups={memberGroups} />
         </select>
         <label>担当者</label>
-        <div>
-          <select value={owners.length === 1 ? String(owners[0]) : owners.length === 0 ? '' : 'multi'} onChange={(e) => setOwners(e.currentTarget.value ? [Number(e.currentTarget.value)] : [])}>
-            <option value="">（担当者なし）</option>
-            {owners.length > 1 && <option value="multi" disabled>{owners.map(memberName).filter(Boolean).join('・')}（{owners.length} 名）</option>}
-            <MemberOptions groups={memberGroups} />
+        <div class="owners">
+          {owners.map((id) => (
+            <span class="owner" key={id}>
+              <Avatar m={p.data.members.find((m) => m.id === id)} />
+              {memberName(id) || '（チームに居ない人）'}
+              <button type="button" title="担当から外す" onClick={() => setOwners(owners.filter((x) => x !== id))}>×</button>
+            </span>
+          ))}
+          <select value="" title="担当者を足す（複数可）" onChange={(e) => {
+            const v = Number(e.currentTarget.value);
+            e.currentTarget.value = '';
+            if (v && !owners.includes(v)) setOwners([...owners, v]);
+          }}>
+            <option value="">{owners.length ? '＋ 担当者を足す' : '（担当者なし）＋ 足す'}</option>
+            <MemberOptions groups={memberGroups.map((g) => ({ ...g, members: g.members.filter((m) => !owners.includes(m.id)) })).filter((g) => g.members.length)} />
           </select>
-          {owners.length > 1 && <div class="hint">担当者は 1 名にします。選ぶと、その 1 名だけになります。</div>}
         </div>
         <label>状態</label>
-        <select class="short wide" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
+        <select class={`short${p.data.departments.length ? '' : ' wide'}`} value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
           {scheme.statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
+        {p.data.departments.length > 0 && (
+          <>
+            <label>部署</label>
+            <select class="short" value={dept != null ? String(dept) : ''} title="部署に割り当てると、その部署の人の「自分」の絞り込みにも出ます" onChange={(e) => setDept(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
+              <option value="">（部署なし）</option>
+              {dept != null && !p.data.departments.some((d) => d.id === dept) && <option value={String(dept)}>（無くなった部署）</option>}
+              {p.data.departments.map((d) => <option key={d.id} value={String(d.id)}>{d.name}</option>)}
+            </select>
+          </>
+        )}
 
         {f.start ? (
           <>

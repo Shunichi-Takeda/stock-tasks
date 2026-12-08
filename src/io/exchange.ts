@@ -125,7 +125,7 @@ export function taskToRow(t: Task, config: Config, members: Map<number, Member>)
     status: name(s.statuses, t.status),
     priority: name(s.priorities, t.meta.prio),
     categories: (t.meta.cats ?? []).map((c) => name(s.categories, c)).filter(Boolean),
-    assignee: t.ownerIds.map((id) => members.get(id)?.name ?? '').filter(Boolean)[0] ?? '',
+    assignee: t.ownerIds.map((id) => members.get(id)?.name ?? '').filter(Boolean).join('、'),
     start: t.meta.start ?? '',
     due: t.deadline ?? '',
     est: t.meta.est ?? null,

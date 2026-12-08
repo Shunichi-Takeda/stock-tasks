@@ -152,6 +152,13 @@ button { cursor: pointer; }
 .setnav .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .setwrap .set { flex: 1; min-width: 0; }
 .tag.proj { background: #fff; border: 1px solid; line-height: 16px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.dept { background: #eef1f4; color: #3d4a57; border: 1px solid #d3dae1; line-height: 16px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owners { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.owner { display: inline-flex; align-items: center; gap: 4px; background: #f3f4f6; border-radius: 12px; padding: 1px 4px 1px 2px; font-size: 12px; }
+.owner .av { width: 18px; height: 18px; font-size: 10px; }
+.owner button { border: 0; background: none; cursor: pointer; color: #888; padding: 0 2px; font-size: 13px; line-height: 1; }
+.owner button:hover { color: #c7254e; }
+.owners select { width: auto; min-width: 140px; }
 .tag { border-radius: 3px; padding: 0 6px; line-height: 18px; font-size: 11px; color: #fff; }
 .prio { font-weight: 700; }
 .av { width: 20px; height: 20px; border-radius: 50%; background: #5d5a79 center/cover; color: #fff; font-size: 10px; line-height: 20px; text-align: center; flex: none; overflow: hidden; }

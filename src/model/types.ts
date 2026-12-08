@@ -50,6 +50,8 @@ export interface TaskMeta {
   due?: DuePrecision;
   /** 取り込み元のキー（例: NAREKAN_DEV-123、PROJ-45） */
   src?: string;
+  /** 割り当てた部署の id（Stock の部署）。その部署の人には、自分のタスクとしても出す */
+  dept?: number;
 }
 
 /** 画面で扱うタスク。Stock のタスクに、備考から取り出した拡張項目を重ねたもの。 */

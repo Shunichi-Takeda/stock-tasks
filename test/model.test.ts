@@ -18,6 +18,10 @@ describe('備考への埋め込み', () => {
     expect(c.split('\n').length).toBe(3);
     expect(splitComment(c)).toEqual({ note: '1行目\n2行目 {x}', meta });
   });
+  it('部署も往復する（壊れた値は捨てる）', () => {
+    expect(splitComment(joinComment('', { dept: 12 })).meta).toEqual({ dept: 12 });
+    expect(splitComment('[st:{"dt":"x"}]').meta).toEqual({});
+  });
   it('拡張項目が無ければ行を足さない', () => {
     expect(joinComment('メモ', {})).toBe('メモ');
     expect(joinComment('', { est: 0 })).toBe('[st:{"h":0}]');
@@ -61,6 +65,21 @@ describe('フィルターと URL', () => {
     expect(ids({ owners: [], folders: [12] })).toEqual([3]);
     expect(ids({ owners: [], priorities: ['high'], categories: ['a'] })).toEqual([1]);
     expect(ids({ owners: [], q: 'ノート' })).toEqual([3]);
+  });
+  it('担当者の「自分」には、自分の部署に割り当てたタスクも出す', () => {
+    const tasks = [
+      toTask(stock({ id: 1, owners: [{ id: 7 }] }), DEFAULT_CONFIG),
+      toTask(stock({ id: 2, owners: [], comment: joinComment('', { dept: 3 }) }), DEFAULT_CONFIG),
+      toTask(stock({ id: 3, owners: [{ id: 8 }], comment: joinComment('', { dept: 4 }) }), DEFAULT_CONFIG),
+      toTask(stock({ id: 4, owners: [{ id: 8 }, { id: 7 }] }), DEFAULT_CONFIG),
+    ];
+    const ids = (s: Partial<typeof DEFAULT_STATE>, dept?: number | null) => applyFilter(tasks, { ...DEFAULT_STATE, ...s }, 7, dept).map((t) => t.id);
+    expect(ids({}, 3)).toEqual([1, 2, 4]);
+    // 部署が無い人・部署を読めないときは、担当のものだけ
+    expect(ids({}, null)).toEqual([1, 4]);
+    // 他の人で絞るときは、部署では足さない
+    expect(ids({ owners: [8] }, 3)).toEqual([3, 4]);
+    expect(ids({ owners: [0] }, 3)).toEqual([2]);
   });
 });
 

@@ -65,7 +65,7 @@ config.schemes.p3 = { ...DEFAULT_CONFIG.base, categories: [], depts: [1, 4] };
 
 let seq = 5000;
 const tasks: StockTask[] = [];
-function add(title: string, o: { owner?: number; dl?: number | string | null; st?: string; closedAgo?: number; created?: number; updated?: number; note?: string; meta?: TaskMeta; stock?: { id: number; group_id: number; title: string } }): number {
+function add(title: string, o: { owner?: number; owners?: number[]; dl?: number | string | null; st?: string; closedAgo?: number; created?: number; updated?: number; note?: string; meta?: TaskMeta; stock?: { id: number; group_id: number; title: string } }): number {
   const id = ++seq;
   const closed = o.closedAgo != null;
   tasks.push({
@@ -74,7 +74,7 @@ function add(title: string, o: { owner?: number; dl?: number | string | null; st
     status: closed ? 'close' : 'open',
     deadline: o.dl == null ? null : typeof o.dl === 'string' ? o.dl : day(o.dl), deadline_time: null, deadline_time_zone: 'Asia/Tokyo',
     // 3 件に 1 件は、ほかの人からの依頼にする
-    requester_id: id % 3 === 0 ? 105 : id % 3 === 1 ? 101 : ME, owners: o.owner ? [{ id: o.owner }] : [], is_stared: false,
+    requester_id: id % 3 === 0 ? 105 : id % 3 === 1 ? 101 : ME, owners: (o.owners ?? (o.owner ? [o.owner] : [])).map((id) => ({ id })), is_stared: false,
     closed_at: closed ? at(-o.closedAgo!) : null, created_at: at(-(o.created ?? 10)), updated_at: at(-(o.updated ?? 1)),
     stock: o.stock ?? null,
   });
@@ -95,7 +95,7 @@ add('食洗機の型番を確認する', { owner: 104, closedAgo: 1, created: 6,
 add('基礎工事の完了検査に立ち会う', { owner: 105, dl: 1, st: 'open', created: 8, meta: { proj: 'p1', prio: 'high', cats: ['site'], est: 3 } });
 add('上棟式の日程を山田様と調整する', { owner: 101, dl: -2, st: 'wait', created: 15, updated: 4, meta: { proj: 'p1', prio: 'high', chat: 301, chatMsg: 4401, chatText: '上棟式ですが、12/20 か 12/21 でご都合いかがでしょうか' } });
 add('サッシを発注する', { owner: 106, dl: dueAt('w', 0), st: 'open', created: 4, meta: { proj: 'p1', cats: ['order'], est: 1, due: 'w' } });
-add('構造図の修正（2 階の窓の位置）', { owner: 104, dl: 9, st: 'doing', created: 7, stock: note1, meta: { proj: 'p1', cats: ['doc'], start: day(0), est: 8, act: 3 } });
+add('構造図の修正（2 階の窓の位置）', { owners: [104, 103], dl: 9, st: 'doing', created: 7, stock: note1, meta: { proj: 'p1', cats: ['doc'], start: day(0), est: 8, act: 3 } });
 add('地鎮祭の写真をお客様に送る', { owner: 109, dl: -6, st: 'open', created: 30, updated: 22, meta: { proj: 'p1', prio: 'low' } });
 add('電気配線の打ち合わせ', { owner: 107, dl: 13, st: 'open', created: 3, meta: { proj: 'p1', cats: ['site'], start: day(13), est: 2 } });
 add('外壁の色を決める', { owner: 103, dl: dueAt('m', 0), st: 'open', created: 3, meta: { proj: 'p1', start: day(4), due: 'm' } });
@@ -120,6 +120,8 @@ add('当日の受付当番を決める', { owner: 108, dl: 12, st: 'open', creat
 add('模型を倉庫から出して点検する', { owner: 109, dl: 11, st: 'open', created: 2, meta: { proj: 'p3', prio: 'low' } });
 add('去年の来場者アンケートを集計する', { owner: 102, closedAgo: 2, created: 12, meta: { proj: 'p3', est: 3, act: 2 } });
 // プロジェクトなし
+add('CAD のライセンスを更新する', { dl: 8, st: 'open', created: 4, meta: { dept: 2 } });
+add('設計部の図面テンプレートを見直す', { dl: 15, st: 'open', created: 2, meta: { dept: 2, prio: 'low' } });
 add('社用車の車検を予約する', { owner: 108, dl: 14, st: 'open', created: 5 });
 add('年末のごあいさつ状の宛名を確認する', { owner: 103, dl: 2, st: 'open', created: 7, meta: { prio: 'mid' } });
 add('安全講習の受講者名簿を出す', { owner: 105, dl: -4, st: 'doing', created: 20, updated: 16 });
@@ -200,6 +202,7 @@ localStorage.setItem('accessToken', 'demo');
 localStorage.setItem('stock-tasks:note-md', '1');
 const mem: Record<string, unknown> = { 'savedFilters:demo': [{ name: '今週が期限の自分のタスク', hash: '#stock-tasks?v=board&o=me' }] };
 (window as unknown as { chrome: unknown }).chrome = {
+  runtime: { id: 'demo' },
   storage: { sync: { get: async (k: string) => ({ [k]: mem[k] }), set: async (o: Record<string, unknown>) => void Object.assign(mem, o) }, onChanged: { addListener: () => {} } },
 };
 

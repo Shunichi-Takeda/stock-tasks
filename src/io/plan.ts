@@ -89,13 +89,18 @@ export function planImport(rows: Row[], config: Config, members: Member[], addMi
     const cats = r.categories
       .map((c) => resolve(s.categories, c, 'categories', (id, color) => ({ id, name: c, color })))
       .filter((x): x is string => !!x);
-    const owner = r.assignee ? memberBy.get(norm(r.assignee)) : undefined;
-    if (r.assignee && owner == null) unmatched.set(r.assignee, (unmatched.get(r.assignee) ?? 0) + 1);
+    // 担当者は複数可（「、」「,」区切り）。見つからない名前は数えて知らせる
+    const ownerIds: number[] = [];
+    for (const name of r.assignee.split(/[、,，]/).map((x) => x.trim()).filter(Boolean)) {
+      const id = memberBy.get(norm(name));
+      if (id == null) unmatched.set(name, (unmatched.get(name) ?? 0) + 1);
+      else if (!ownerIds.includes(id)) ownerIds.push(id);
+    }
     return {
       title: r.title,
       note: r.description,
       deadline: r.due || null,
-      ownerIds: owner != null ? [owner] : [],
+      ownerIds,
       status,
       stockId: null,
       meta: {
