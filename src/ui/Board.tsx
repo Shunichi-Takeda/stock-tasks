@@ -1,7 +1,7 @@
 import { dueText } from '../model/dates';
 import { useState, useMemo } from 'preact/hooks';
 import { ymd } from '../model/dates';
-import { planInsert, sortColumn } from '../model/order';
+import { planInsert, sortColumn, topRank } from '../model/order';
 import { schemeOf } from '../model/scheme';
 import { memberColor } from '../model/colors';
 import type { Scheme, Task } from '../model/types';
@@ -208,7 +208,8 @@ export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: A
             setOverSlot(null);
             const id = Number(e.dataTransfer!.getData('text/plain'));
             const t = p.tasks.find((x) => x.id === id);
-            if (t && t.status !== s.id) p.actions.update(id, { status: s.id }).catch(() => {}); // エラーは画面上部に出る
+            // 完了の列を開いたときに見失わないよう、列のいちばん上に置く
+            if (t && t.status !== s.id) p.actions.update(id, { status: s.id, meta: { rank: topRank() } }).catch(() => {}); // エラーは画面上部に出る
           }}
         >
           <header>

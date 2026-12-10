@@ -203,3 +203,12 @@ describe('新しいタスクの優先度', () => {
     expect(defaultPrio({ ...DEFAULT_CONFIG.base, priorities: [{ id: 'a', name: '急ぎ', color: '#000' }] })).toBe('');
   });
 });
+
+import { sortColumn, topRank } from '../src/model/order';
+describe('完了の枠に放り込んだカード', () => {
+  it('列のいちばん上に来て、後から放り込んだものほど上', () => {
+    const mk = (id: number, rank?: number) => ({ id, deadline: null, meta: rank == null ? {} : { rank } }) as unknown as Task;
+    const list = sortColumn([mk(1, 0), mk(2, -2048), mk(3), mk(4, topRank(1_796_870_000_000)), mk(5, topRank(1_796_870_060_000))]);
+    expect(list.map((t) => t.id)).toEqual([5, 4, 2, 1, 3]);
+  });
+});
