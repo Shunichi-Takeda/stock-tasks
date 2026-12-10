@@ -29,7 +29,7 @@ export interface TaskMeta {
   start?: string;
   /** 予定工数（h） */
   est?: number;
-  /** 実績工数（h）。v0.1.3 で画面から外した。備考に残っている値は消さずに持ち回すだけ */
+  /** 実績工数（h）。v0.1.4 で画面から外した。備考に残っている値は消さずに持ち回すだけ */
   act?: number;
   /** 優先度の id */
   prio?: string;
@@ -110,7 +110,7 @@ export interface Scheme {
   depts?: number[];
   /** カレンダーの週の並びの初期値。無ければ月曜始まり。各自が画面で選び直せる */
   cal?: WeekLayout;
-  /** 旧設定（v0.1.3 より前）。false なら、ノートに知らせない。notifyNote があればそちらを使う */
+  /** 旧設定（v0.1.4 より前）。false なら、ノートに知らせない。notifyNote があればそちらを使う */
   post?: boolean;
   /** ノートのメッセージへの知らせ。無ければ all（post が false なら off） */
   notifyNote?: NotifyMode;

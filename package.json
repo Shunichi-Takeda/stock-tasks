@@ -1,6 +1,6 @@
 {
   "name": "stock-tasks",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Stock のタスクをボード・カレンダーで扱う Chrome 拡張",
   "type": "module",
