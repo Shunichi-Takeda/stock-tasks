@@ -33,6 +33,13 @@ button { cursor: pointer; }
 
 .filters { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
 .filters input[type=search] { border: 1px solid #ccc; border-radius: 4px; padding: 0 8px; line-height: 26px; width: 180px; }
+.filters.detail { background: #fafafa; padding-top: 6px; padding-bottom: 6px; }
+.tabs.purpose button { padding: 3px 12px; white-space: nowrap; }
+.filters .toggle { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0 10px; line-height: 26px; color: #555; white-space: nowrap; }
+.filters .toggle.on { border-color: #e2493f; background: #fdecea; color: #c0392b; }
+.filters .more { white-space: nowrap; }
+.filters .more.active { font-weight: bold; }
+.filters .clear { color: #777; }
 .filters label.chk, .set label.chk { display: inline-flex; align-items: center; gap: 4px; color: #555; }
 .sel { position: relative; }
 .sel > button { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0 22px 0 8px; line-height: 26px; position: relative; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

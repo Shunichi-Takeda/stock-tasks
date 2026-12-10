@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { NO_PROJECT, applyFilter, decodeState, encodeState, filterOnly, type ViewState } from '../model/filter';
+import { NO_PROJECT, applyFilter, decodeState, detailCount, encodeState, filterOnly, purposeOf, purposePatch, type Purpose, type ViewState } from '../model/filter';
 import { mergedScheme } from '../model/scheme';
 import type { Store } from '../store';
 import { Board } from './Board';
@@ -37,6 +37,14 @@ function useSaved(domain: string): [Saved[], (xs: Saved[]) => void] {
 
 const SCREEN: Record<string, string> = { board: 'ボード', cal: 'カレンダー', gantt: 'ガント', dash: '分析' };
 
+/** 1段目の用途。幅を取らないよう短い言葉にし、意味は title で補う */
+const PURPOSES: [Exclude<Purpose, ''>, string, string][] = [
+  ['mine', '自分の担当', '自分が担当のタスク（自分の部署に割り当てたものも含む）'],
+  ['got', '頼まれた', '自分が担当で、ほかの人から依頼されたタスク'],
+  ['gave', '頼んだ', '自分が依頼者で、ほかの人が担当のタスク'],
+  ['all', 'すべて', '担当者・依頼者で絞らない'],
+];
+
 export function App(p: { store: Store; state: ViewState; setState: (s: ViewState) => void; teamDomain: string; onClose: () => void }) {
   const { store, state } = p;
   const [, tick] = useReducer((n: number, _a: number) => n + 1, 0);
@@ -62,6 +70,8 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
   const [newParent, setNewParent] = useState<number | undefined>(undefined);
   const [saved, setSaved] = useSaved(p.teamDomain);
   const [savedOpen, setSavedOpen] = useState(false);
+  // 2段目（詳しく絞る）を開いているか。用途に当たらない担当者・依頼者で絞っているときは、開いておく
+  const [detailOpen, setDetailOpen] = useState(() => purposeOf(state) === '');
   const [copied, setCopied] = useState(false);
   const [saveName, setSaveName] = useState('');
   const savedRef = useRef<HTMLDivElement>(null);
@@ -108,6 +118,9 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
   // 1つのプロジェクトに絞っているときは、新しいタスクをそのプロジェクトに入れる
   const defaultProject = state.projects.length === 1 && state.projects[0] !== NO_PROJECT ? state.projects[0] : '';
 
+  const purpose = purposeOf(state);
+  const details = detailCount(state);
+
   const saveCurrent = () => {
     const name = saveName.trim();
     if (!name) return;
@@ -147,16 +160,21 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         {snap.config.projects.length > 0 && (
           <MultiSelect label="プロジェクト" options={projectOptions} value={state.projects} onChange={(projects) => set({ projects })} />
         )}
-        <MultiSelect label="担当者" options={ownerOptions} value={state.owners} onChange={(owners) => set({ owners })} />
-        <MultiSelect label="依頼者" options={requesterOptions} value={state.requesters} onChange={(requesters) => set({ requesters })} />
-        <MultiSelect label="状態" options={scheme.statuses.map((s) => ({ value: s.id, label: s.name }))} value={state.statuses} onChange={(statuses) => set({ statuses })} />
-        {fields.prio && <MultiSelect label="優先度" options={scheme.priorities.map((s) => ({ value: s.id, label: s.name }))} value={state.priorities} onChange={(priorities) => set({ priorities })} />}
-        {fields.cats && <MultiSelect label="カテゴリ" options={scheme.categories.map((s) => ({ value: s.id, label: s.name }))} value={state.categories} onChange={(categories) => set({ categories })} />}
-        <MultiSelect label="フォルダ" options={snap.folders.map((f) => ({ value: f.id, label: f.name }))} value={state.folders} onChange={(folders) => set({ folders })} />
-        <input type="search" placeholder="キーワード" value={state.q} onInput={(e) => set({ q: e.currentTarget.value })} />
+        <div class="tabs purpose">
+          {PURPOSES.map(([k, label, title]) => (
+            <button key={k} class={purpose === k ? 'on' : ''} title={title} onClick={() => set(purposePatch(k))}>{label}</button>
+          ))}
+        </div>
+        <button class={`toggle${state.late ? ' on' : ''}`} title="期限を過ぎた、未完了のタスクだけを出します" onClick={() => set({ late: !state.late })}>🔥 期限切れ</button>
         <label class="chk">
           <input type="checkbox" checked={state.closed} onChange={() => set({ closed: !state.closed })} /> 完了を含める
         </label>
+        <button class={`btn link more${details > 0 ? ' active' : ''}`} onClick={() => setDetailOpen(!detailOpen)}>
+          詳しく絞る{details > 0 && `（${details}）`} {detailOpen ? '▴' : '▾'}
+        </button>
+        {details > 0 && !detailOpen && (
+          <button class="btn link clear" title="詳しく絞った条件を外します（プロジェクト・用途・期限切れはそのまま）" onClick={() => set({ ...(purpose ? {} : purposePatch('mine')), statuses: [], priorities: [], categories: [], folders: [], q: '' })}>解除</button>
+        )}
         <span class="grow" />
         <div class="sel" ref={savedRef}>
           <button onClick={() => setSavedOpen(!savedOpen)}>保存したフィルター</button>
@@ -200,6 +218,17 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         </div>
         <button class="btn" onClick={copyUrl}>{copied ? 'コピーしました' : 'URL をコピー'}</button>
       </div>
+      {detailOpen && (
+        <div class="filters detail" style={state.view === 'dash' ? { display: 'none' } : undefined}>
+          <MultiSelect label="担当者" options={ownerOptions} value={state.owners} onChange={(owners) => set({ owners, who: '' })} />
+          <MultiSelect label="依頼者" options={requesterOptions} value={state.requesters} onChange={(requesters) => set({ requesters, who: '' })} />
+          <MultiSelect label="状態" options={scheme.statuses.map((s) => ({ value: s.id, label: s.name }))} value={state.statuses} onChange={(statuses) => set({ statuses })} />
+          {fields.prio && <MultiSelect label="優先度" options={scheme.priorities.map((s) => ({ value: s.id, label: s.name }))} value={state.priorities} onChange={(priorities) => set({ priorities })} />}
+          {fields.cats && <MultiSelect label="カテゴリ" options={scheme.categories.map((s) => ({ value: s.id, label: s.name }))} value={state.categories} onChange={(categories) => set({ categories })} />}
+          <MultiSelect label="フォルダ" options={snap.folders.map((f) => ({ value: f.id, label: f.name }))} value={state.folders} onChange={(folders) => set({ folders })} />
+          <input type="search" placeholder="キーワード" value={state.q} onInput={(e) => set({ q: e.currentTarget.value })} />
+        </div>
+      )}
 
       {snap.stale && (
         <div class="info">

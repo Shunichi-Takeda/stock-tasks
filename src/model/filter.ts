@@ -1,3 +1,4 @@
+import { ymd } from './dates';
 import { NO_PROJECT } from './scheme';
 import type { Task } from './types';
 
@@ -32,6 +33,38 @@ export interface ViewState {
   gScale: 'w' | 'm' | 'q';
   /** 開いているタスク */
   task: number | null;
+  /** 依頼のやり取りで絞る。'got'＝人から頼まれた（依頼者が自分以外）、'gave'＝自分が人に頼んだ（担当が自分だけではない）。空は絞らない */
+  who: '' | 'got' | 'gave';
+  /** 期限を過ぎた未完了だけ */
+  late: boolean;
+}
+
+/** 1段目の「用途」の切り替え。'' は 2段目で担当者・依頼者を細かく選んでいて、どれにも当たらないとき */
+export type Purpose = 'mine' | 'got' | 'gave' | 'all' | '';
+
+export function purposeOf(s: ViewState): Purpose {
+  if (s.who === 'got') return s.owners.length === 1 && s.owners[0] === 'me' && !s.requesters.length ? 'got' : '';
+  if (s.who === 'gave') return !s.owners.length && s.requesters.length === 1 && s.requesters[0] === 'me' ? 'gave' : '';
+  if (s.requesters.length) return '';
+  if (!s.owners.length) return 'all';
+  return s.owners.length === 1 && s.owners[0] === 'me' ? 'mine' : '';
+}
+
+/** 用途を選んだときの、担当者・依頼者・やり取りの値 */
+export function purposePatch(p: Exclude<Purpose, ''>): Pick<ViewState, 'owners' | 'requesters' | 'who'> {
+  if (p === 'mine') return { owners: ['me'], requesters: [], who: '' };
+  if (p === 'got') return { owners: ['me'], requesters: [], who: 'got' };
+  if (p === 'gave') return { owners: [], requesters: ['me'], who: 'gave' };
+  return { owners: [], requesters: [], who: '' };
+}
+
+/** 2段目（詳しく絞る）で効いている条件の数。担当者・依頼者は、1段目の用途に当たらないときだけ数える */
+export function detailCount(s: ViewState): number {
+  let n = 0;
+  if (purposeOf(s) === '') n += (s.owners.length ? 1 : 0) + (s.requesters.length ? 1 : 0);
+  for (const x of [s.statuses, s.priorities, s.categories, s.folders]) if (x.length) n++;
+  if (s.q.trim()) n++;
+  return n;
 }
 
 export const DEFAULT_STATE: ViewState = {
@@ -51,6 +84,8 @@ export const DEFAULT_STATE: ViewState = {
   gBy: 'proj',
   gScale: 'm',
   task: null,
+  who: '',
+  late: false,
 };
 
 export const HASH_PREFIX = '#stock-tasks';
@@ -70,6 +105,8 @@ export function encodeState(s: ViewState): string {
   if (s.folders.length) p.set('f', s.folders.join(','));
   if (s.q) p.set('q', s.q);
   if (s.closed) p.set('x', '1');
+  if (s.who) p.set('w', s.who);
+  if (s.late) p.set('l', '1');
   if (s.view === 'cal') {
     p.set('m', s.calMode);
     if (s.date) p.set('d', s.date);
@@ -111,6 +148,8 @@ export function decodeState(hash: string): ViewState | null {
     calMode: p.get('m') === 'week' ? 'week' : 'month',
     date: /^\d{4}-\d{2}-\d{2}$/.test(p.get('d') ?? '') ? (p.get('d') as string) : '',
     task: p.has('t') && Number.isFinite(t) ? t : null,
+    who: p.get('w') === 'got' ? 'got' : p.get('w') === 'gave' ? 'gave' : '',
+    late: p.get('l') === '1',
   };
 }
 
@@ -123,7 +162,7 @@ export function filterOnly(s: ViewState): ViewState {
  * myDept: 自分の部署の id。担当者の「自分」で絞ると、自分の部署に割り当てたタスクも出す
  * （担当者が決まっていない部署宛てのタスクを、部署の人が自分の仕事として見られるように）。
  */
-export function applyFilter(tasks: Task[], s: ViewState, myId: number, myDept?: number | null): Task[] {
+export function applyFilter(tasks: Task[], s: ViewState, myId: number, myDept?: number | null, today = ymd(new Date())): Task[] {
   const owners = s.owners.map((o) => (o === 'me' ? myId : o));
   const deptHit = (t: Task) => myDept != null && s.owners.includes('me') && t.meta.dept === myDept;
   const requesters = s.requesters.map((o) => (o === 'me' ? myId : o));
@@ -135,6 +174,9 @@ export function applyFilter(tasks: Task[], s: ViewState, myId: number, myDept?: 
       if (!hit) return false;
     }
     if (requesters.length && !requesters.includes(t.requesterId ?? 0)) return false;
+    if (s.who === 'got' && (t.requesterId == null || t.requesterId === myId)) return false;
+    if (s.who === 'gave' && t.ownerIds.length > 0 && t.ownerIds.every((o) => o === myId)) return false;
+    if (s.late && !(t.stockStatus === 'open' && t.deadline && t.deadline < today)) return false;
     if (s.statuses.length && !s.statuses.includes(t.status)) return false;
     if (s.priorities.length && !s.priorities.includes(t.meta.prio ?? '')) return false;
     if (s.categories.length && !(t.meta.cats ?? []).some((c) => s.categories.includes(c))) return false;

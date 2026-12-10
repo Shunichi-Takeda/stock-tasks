@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { exportRows, importRows } from '../src/io/exchange';
 import { parseCsv, toCsv } from '../src/io/csv';
 import { monthAnchor, monthGrid, normalizeDate, parseYmd, weekGrid, weekMonth, weekStart, ymd } from '../src/model/dates';
-import { DEFAULT_STATE, applyFilter, decodeState, encodeState } from '../src/model/filter';
+import { DEFAULT_STATE, applyFilter, decodeState, detailCount, encodeState, purposeOf, purposePatch } from '../src/model/filter';
 import { joinComment, resolveStatus, splitComment, toTask } from '../src/model/meta';
 import { DEFAULT_CONFIG, type StockTask } from '../src/model/types';
 
@@ -47,6 +47,33 @@ describe('フィルターと URL', () => {
   });
   it('担当者が空（全員）も URL に残る', () => {
     expect(decodeState(encodeState({ ...DEFAULT_STATE, owners: [] }))!.owners).toEqual([]);
+  });
+  it('用途（自分の担当・頼まれた・頼んだ・すべて）と期限切れで絞る', () => {
+    const tasks = [
+      toTask(stock({ id: 1, owners: [{ id: 7 }], requester_id: 7, deadline: '2026-12-01' }), DEFAULT_CONFIG), // 自分で作った自分の
+      toTask(stock({ id: 2, owners: [{ id: 7 }], requester_id: 9 }), DEFAULT_CONFIG), // 頼まれた
+      toTask(stock({ id: 3, owners: [{ id: 8 }], requester_id: 7, deadline: '2026-12-09' }), DEFAULT_CONFIG), // 頼んだ
+      toTask(stock({ id: 4, owners: [{ id: 8 }], requester_id: 9, deadline: '2026-12-10' }), DEFAULT_CONFIG), // 関係ない
+    ];
+    const ids = (p: Parameters<typeof purposePatch>[0], late = false) =>
+      applyFilter(tasks, { ...DEFAULT_STATE, ...purposePatch(p), late }, 7, null, '2026-12-10').map((t) => t.id);
+    expect(ids('mine')).toEqual([1, 2]);
+    expect(ids('got')).toEqual([2]);
+    expect(ids('gave')).toEqual([3]);
+    expect(ids('all')).toEqual([1, 2, 3, 4]);
+    expect(ids('all', true)).toEqual([1, 3]);
+    for (const p of ['mine', 'got', 'gave', 'all'] as const) {
+      const s = { ...DEFAULT_STATE, ...purposePatch(p), late: true };
+      expect(purposeOf(s)).toBe(p);
+      expect(decodeState(encodeState(s))).toMatchObject({ who: s.who, late: true });
+    }
+  });
+  it('詳しく絞った条件を数える', () => {
+    expect(detailCount(DEFAULT_STATE)).toBe(0);
+    expect(detailCount({ ...DEFAULT_STATE, ...purposePatch('got'), statuses: ['a'], q: 'x' })).toBe(2);
+    // 用途に当たらない担当者は数える
+    expect(purposeOf({ ...DEFAULT_STATE, owners: [8] })).toBe('');
+    expect(detailCount({ ...DEFAULT_STATE, owners: [8] })).toBe(1);
   });
   it('他のハッシュは無視する', () => {
     expect(decodeState('#other')).toBeNull();
