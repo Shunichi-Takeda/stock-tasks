@@ -195,3 +195,11 @@ describe('メッセージへの知らせ', () => {
     ], now)).toBe('タスク 2 件を完了しました\n・「A」\n・「B」');
   });
 });
+
+import { defaultPrio } from '../src/model/scheme';
+describe('新しいタスクの優先度', () => {
+  it('「中」があればそれ、無ければ指定なし', () => {
+    expect(defaultPrio(DEFAULT_CONFIG.base)).toBe('mid');
+    expect(defaultPrio({ ...DEFAULT_CONFIG.base, priorities: [{ id: 'a', name: '急ぎ', color: '#000' }] })).toBe('');
+  });
+});

@@ -1,6 +1,6 @@
 import { joinComment, resolveProject, resolveStatus, splitComment } from './model/meta';
 import { addDays, ymd } from './model/dates';
-import { schemeOf } from './model/scheme';
+import { defaultPrio, schemeOf } from './model/scheme';
 import type { Config, TaskMeta } from './model/types';
 import { renderMessageRow, type MessageCtx } from './ui/NativeMessage';
 
@@ -117,7 +117,11 @@ function attach(modal: HTMLElement, ctx: NativeCtx) {
   const f = config.fields;
   // 新しいタスクの開始日は、ボードの「タスクの追加」と同じく今日を入れておく（要らなければ消せる）。
   // 編集の画面を取り違えて既存のタスクに書かないよう、見出しが「新規タスク作成」のときだけ入れる
-  if (f.start && !isEdit() && (modal.textContent ?? '').slice(0, 200).includes('新規タスク作成')) meta.start = ymd(new Date());
+  if (!isEdit() && (modal.textContent ?? '').slice(0, 200).includes('新規タスク作成')) {
+    if (f.start) meta.start = ymd(new Date());
+    // 優先度も、ボードの「タスクの追加」と同じく「中」を入れておく
+    if (f.prio && !meta.prio) meta.prio = defaultPrio(schemeOf(config, resolveProject(meta, config))) || undefined;
+  }
   const host = document.createElement('div');
   host.className = 'taskModal__item';
   const root = host.attachShadow({ mode: 'open' });

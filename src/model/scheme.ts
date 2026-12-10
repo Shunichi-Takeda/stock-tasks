@@ -18,6 +18,9 @@ export const cloneScheme = (s: Scheme): Scheme => ({
   ...(s.notifyChat ? { notifyChat: s.notifyChat } : {}),
 });
 
+/** 新しいタスクの優先度の初期値。「中」という名前の優先度があればそれ、無ければ指定なし */
+export const defaultPrio = (s: Scheme): string => s.priorities.find((x) => x.name === '中')?.id ?? '';
+
 /** ノートへの知らせの範囲（旧設定の post: false は off） */
 export const noteMode = (s: Scheme): NotifyMode => s.notifyNote ?? (s.post === false ? 'off' : 'all');
 /** メッセージへの知らせの範囲（初期値は作成・完了時のみ） */

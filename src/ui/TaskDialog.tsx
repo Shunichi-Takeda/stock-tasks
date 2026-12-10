@@ -5,7 +5,7 @@ import type { ChatGroupHit, MessageHit, NoteHit } from '../stock/api';
 import { useState } from 'preact/hooks';
 import { resolveStatus } from '../model/meta';
 import { addDays, dueLabel, periodEnd, ymd, type DuePrecision } from '../model/dates';
-import { schemeOf } from '../model/scheme';
+import { defaultPrio, schemeOf } from '../model/scheme';
 import type { Task } from '../model/types';
 import { groupMembers } from '../model/members';
 import { Avatar, MemberOptions, Modal, type Actions, type Data } from './common';
@@ -46,7 +46,8 @@ export function TaskDialog(p: {
   // 新しいタスクの開始日は、今日を入れておく（要らなければ消せる）
   const [start, setStart] = useState(t ? t.meta.start ?? '' : ymd(new Date()));
   const [est, setEst] = useState(t?.meta.est != null ? String(t.meta.est) : '');
-  const [prio, setPrio] = useState(t?.meta.prio ?? '');
+  // 新しいタスクの優先度は「中」を入れておく
+  const [prio, setPrio] = useState(t ? t.meta.prio ?? '' : defaultPrio(schemeOf(cfg, p.defaultProject ?? null)));
   const [proj, setProj] = useState(t ? t.project ?? '' : p.defaultProject ?? '');
   const [cats, setCats] = useState<string[]>(t?.meta.cats ?? []);
   // 担当者（複数可）。新しいタスクは自分
