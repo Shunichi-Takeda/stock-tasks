@@ -10,3 +10,12 @@ export function alive(): boolean {
     return false;
   }
 }
+
+// 拡張の版。古い版になった後は chrome.* が使えないので、読み込んだときに 1 回だけ読んでおく
+let version = '';
+try {
+  version = chrome.runtime?.getManifest?.().version ?? '';
+} catch {
+  /* 読めなければ空のまま */
+}
+export const extensionVersion = (): string => version;

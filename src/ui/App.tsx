@@ -8,6 +8,7 @@ import { Gantt } from './Gantt';
 import { orderMembers } from '../model/members';
 import { MultiSelect, fmtH } from './common';
 import { Settings } from './Settings';
+import { FeedbackMenu } from './Feedback';
 import { alive } from '../alive';
 import { Dashboard } from './Dashboard';
 import { TaskDialog } from './TaskDialog';
@@ -33,6 +34,8 @@ function useSaved(domain: string): [Saved[], (xs: Saved[]) => void] {
     },
   ];
 }
+
+const SCREEN: Record<string, string> = { board: 'ボード', cal: 'カレンダー', gantt: 'ガント', dash: '分析' };
 
 export function App(p: { store: Store; state: ViewState; setState: (s: ViewState) => void; teamDomain: string; onClose: () => void }) {
   const { store, state } = p;
@@ -134,6 +137,7 @@ export function App(p: { store: Store; state: ViewState; setState: (s: ViewState
         <button class="btn blue" onClick={() => setDialog('new')}>＋ タスクの追加</button>
         <span class="grow" />
         <span class="hint" style={state.view === 'dash' ? { display: 'none' } : undefined}>{filtered.length} 件{totalEst > 0 && ` / 予定 ${fmtH(totalEst)}h`}</span>
+        <FeedbackMenu context={() => ({ screen: SCREEN[state.view] ?? state.view, closed: state.closed, shown: filtered.length, fields })} />
         <button class="btn" onClick={() => store.reload()} disabled={snap.loading}>{snap.loading ? '読み込み中…' : '更新'}</button>
         <button class="btn" onClick={openSettings} disabled={cfgLoading}>{cfgLoading ? '設定…' : '設定'}</button>
         <button class="btn" onClick={p.onClose}>閉じる</button>

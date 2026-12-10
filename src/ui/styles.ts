@@ -42,6 +42,10 @@ button { cursor: pointer; }
 .pop label, .pop .item { display: flex; align-items: center; gap: 6px; padding: 4px 12px; white-space: nowrap; cursor: pointer; }
 .pop label:hover, .pop .item:hover { background: #f5f5f5; }
 .pop .sep { border-top: 1px solid #ddd; margin: 4px 0; }
+.pop.right { left: auto; right: 0; }
+.fb { position: relative; }
+.fb .pop { min-width: 260px; max-height: none; }
+.fb .pop .note { padding: 4px 12px 6px; font-size: 11px; color: #888; white-space: normal; line-height: 1.5; }
 .pop .item .del { margin-left: auto; color: #999; border: 0; background: none; }
 
 .main { flex: 1; overflow: auto; min-height: 0; }

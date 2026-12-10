@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub のアカウントが無い／社内の情報を含めて相談したい
+    url: https://github.com/Shunichi-Takeda/stock-tasks#要望不具合の出し方
+    about: Stock の「96_Stockタスク拡張」フォルダにある 📌 コックピットのノートのメッセージで受けます（社内のメンバーだけが開けます）

@@ -1,0 +1,84 @@
+name: 不具合を報告する
+description: Stock Tasks の動きがおかしいときに使います
+title: "[不具合] "
+labels: ["bug", "受付待ち"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **この Issue は誰でも読めます（公開のリポジトリです）。**
+        顧客名・タスクの件名や中身・社員の名前・実データの写った画面の写真は書かないでください。
+        社内の情報を含めないと説明できないときは、Stock の「96_Stockタスク拡張」フォルダにある 📌 コックピットのノートのメッセージで相談してください（社内のメンバーだけが開けます）。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何が起きたか
+      placeholder: 例）ボードでカードを「処理中」に動かすと、元の列に戻ってしまう
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 本当はどうなってほしいか
+      placeholder: 例）「処理中」の列に移ったままになってほしい
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現の手順
+      value: |
+        1.
+        2.
+        3.
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: どのくらい起きるか
+      options:
+        - 毎回
+        - ときどき
+        - 1 回だけ
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: 困り具合
+      options:
+        - 作業が止まる
+        - 回り道ならできる
+        - 気になる程度
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: 画面
+      description: Stock Tasks のメニューから開くと、自動で入ります
+      placeholder: ボード / カレンダー / ガント / 分析 / タスクの画面 / 設定 / Stock 標準の画面
+  - type: input
+    id: version
+    attributes:
+      label: 版
+      description: 自動で入ります。chrome://extensions の Stock Tasks の版でも分かります
+      placeholder: 0.1.2
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 環境
+      description: 自動で入ります（人・チーム・タスクが分かる情報は入れていません）
+  - type: textarea
+    id: shots
+    attributes:
+      label: 画面の写真（あれば）
+      description: 貼るときは、件名・人の名前・ノート名を塗りつぶしてください
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 顧客名・タスクの件名や中身・社員の名前・実データの写った写真を書いていません
+          required: true

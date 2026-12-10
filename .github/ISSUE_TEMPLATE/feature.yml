@@ -1,0 +1,47 @@
+name: 改修を要望する
+description: こうなってほしい・こういう機能がほしい、というときに使います
+title: "[要望] "
+labels: ["enhancement", "受付待ち"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **この Issue は誰でも読めます（公開のリポジトリです）。**
+        顧客名・タスクの件名や中身・社員の名前・実データの写った画面の写真は書かないでください。
+        社内の情報を含めないと説明できないときは、Stock の「96_Stockタスク拡張」フォルダにある 📌 コックピットのノートのメッセージで相談してください（社内のメンバーだけが開けます）。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること
+      description: やり方より先に、いま何に手間がかかっているかを書いてください
+      placeholder: 例）週の初めに、自分の部署のタスクを毎回探し直している
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: こうなってほしい
+      placeholder: 例）部署で絞り込めるようにしてほしい
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: いまの回り道（あれば）
+  - type: input
+    id: screen
+    attributes:
+      label: 対象の画面
+      description: Stock Tasks のメニューから開くと、自動で入ります
+  - type: input
+    id: version
+    attributes:
+      label: 版
+      description: 自動で入ります
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 顧客名・タスクの件名や中身・社員の名前・実データの写った写真を書いていません
+          required: true
