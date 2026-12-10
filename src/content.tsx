@@ -3,6 +3,7 @@ import { alive } from './alive';
 import { DEFAULT_STATE, HASH_PREFIX, decodeState, encodeState, type ViewState } from './model/filter';
 import { resetNativeConfig, watchNativeModal } from './native';
 import { POLL, shouldPoll } from './poll';
+import * as api from './stock/api';
 import { Store } from './store';
 import { loadTeams, teamAllowed } from './teams';
 import { App } from './ui/App';
@@ -156,9 +157,19 @@ document.getElementById(BTN_ID)?.remove();
 const onDom = () => {
   injectButton();
   if (!teamDomain()) return;
-  watchNativeModal(() => {
+  watchNativeModal(async () => {
     const s = ensureStore();
-    return s ? s.configOnly() : Promise.reject(new Error('no team'));
+    const team = teamDomain();
+    if (!s || !team) throw new Error('no team');
+    const config = await s.configOnly();
+    return {
+      config,
+      teamDomain: team,
+      chatGroups: () => s.chatGroups(),
+      searchMessages: (q, page) => s.searchMessages(q, page),
+      people: () => s.people(),
+      fetchChat: (id) => api.fetchChat(id),
+    };
   });
 };
 new MutationObserver(onDom).observe(document.documentElement, { childList: true, subtree: true });

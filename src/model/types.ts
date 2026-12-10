@@ -29,7 +29,7 @@ export interface TaskMeta {
   start?: string;
   /** 予定工数（h） */
   est?: number;
-  /** 実績工数（h） */
+  /** 実績工数（h）。v0.1.3 で画面から外した。備考に残っている値は消さずに持ち回すだけ */
   act?: number;
   /** 優先度の id */
   prio?: string;
@@ -44,6 +44,8 @@ export interface TaskMeta {
   /** 関連するメッセージそのもの（chat の中の1件）の id と、表示用の書き出し */
   chatMsg?: number;
   chatText?: string;
+  /** メッセージの「タスク化」から作ったタスク。作成・完了の知らせは Stock 本体がそのメッセージグループに出すので、拡張からは送らない */
+  chatNative?: boolean;
   /** 親タスクの id（親子は1段まで。子を持つタスクは子になれない） */
   parent?: number;
   /** 期限日の粗さ。w＝その週のうち、m＝その月のうち（期限日には、その期間の最後の日を入れる）。無ければ、その日 */
@@ -108,15 +110,22 @@ export interface Scheme {
   depts?: number[];
   /** カレンダーの週の並びの初期値。無ければ月曜始まり。各自が画面で選び直せる */
   cal?: WeekLayout;
-  /** false なら、状態・開始日の変更をノートのメッセージに知らせない。無ければ知らせる */
+  /** 旧設定（v0.1.3 より前）。false なら、ノートに知らせない。notifyNote があればそちらを使う */
   post?: boolean;
+  /** ノートのメッセージへの知らせ。無ければ all（post が false なら off） */
+  notifyNote?: NotifyMode;
+  /** タスクに付けたメッセージへの知らせ。無ければ close（作成・完了時のみ） */
+  notifyChat?: NotifyMode;
 }
+
+/** 知らせの範囲。off＝知らせない、close＝完了時のみ（メッセージは作成・完了時のみ）、all＝状態の変更すべて */
+export type NotifyMode = 'off' | 'close' | 'all';
+export const isNotifyMode = (v: unknown): v is NotifyMode => v === 'off' || v === 'close' || v === 'all';
 
 /** 拡張項目を使うかどうか（チーム全体で共通）。 */
 export interface Fields {
   start: boolean;
   est: boolean;
-  act: boolean;
   prio: boolean;
   cats: boolean;
 }
@@ -154,7 +163,7 @@ export interface Folder {
   name: string;
 }
 
-export const ALL_FIELDS: Fields = { start: true, est: true, act: true, prio: true, cats: true };
+export const ALL_FIELDS: Fields = { start: true, est: true, prio: true, cats: true };
 
 export const DEFAULT_CONFIG: Config = {
   version: 2,

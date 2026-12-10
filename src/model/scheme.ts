@@ -1,4 +1,4 @@
-import type { Config, OptionDef, Scheme, StatusDef } from './types';
+import type { Config, NotifyMode, OptionDef, Scheme, StatusDef } from './types';
 
 export const NO_PROJECT = '-';
 
@@ -14,7 +14,14 @@ export const cloneScheme = (s: Scheme): Scheme => ({
   ...(s.depts?.length ? { depts: [...s.depts] } : {}),
   ...(s.cal ? { cal: s.cal } : {}),
   ...(s.post === false ? { post: false } : {}),
+  ...(s.notifyNote ? { notifyNote: s.notifyNote } : {}),
+  ...(s.notifyChat ? { notifyChat: s.notifyChat } : {}),
 });
+
+/** ノートへの知らせの範囲（旧設定の post: false は off） */
+export const noteMode = (s: Scheme): NotifyMode => s.notifyNote ?? (s.post === false ? 'off' : 'all');
+/** メッセージへの知らせの範囲（初期値は作成・完了時のみ） */
+export const chatMode = (s: Scheme): NotifyMode => s.notifyChat ?? 'close';
 
 const union = <T extends OptionDef>(lists: T[][]): T[] => {
   const seen = new Map<string, T>();

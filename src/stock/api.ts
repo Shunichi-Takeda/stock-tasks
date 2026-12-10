@@ -183,8 +183,9 @@ export async function createTask(
     requester_id: number;
     stock_id?: number;
   },
-): Promise<void> {
-  await call<unknown>('POST', `/companies/${companyId}/tasks.json`, { body: w });
+): Promise<StockTask | null> {
+  const r = await call<{ task?: StockTask }>('POST', `/companies/${companyId}/tasks.json`, { body: w });
+  return r?.task ?? null;
 }
 
 export interface NoteHit { id: number; groupId: number; title: string; updatedAt: string }
@@ -233,6 +234,12 @@ export async function searchMessages(companyId: number, word: string, page: numb
     }));
 }
 
+/** メッセージ 1 件（タスク化したメッセージを、タスクのメッセージ欄に入れるため） */
+export async function fetchChat(id: number): Promise<{ id: number; chatGroupId: number; text: string }> {
+  const r = await call<{ chat: { id: number; chat_group_id: number; message: string | null } }>('GET', `/chats/${id}.json`);
+  return { id: r.chat.id, chatGroupId: r.chat.chat_group_id, text: (r.chat.message ?? '').replace(/@[^:\n\r]+:/g, '').replace(/\s+/g, ' ').trim() };
+}
+
 const noteGroups = new Map<number, number>();
 
 /**
@@ -243,6 +250,10 @@ const noteGroups = new Map<number, number>();
  */
 export async function postToNote(stockId: number, message: string, mentionIds: number[]): Promise<void> {
   if (!mentionIds.length) return;
+  await postToChat(await noteGroup(stockId), message, mentionIds);
+}
+
+async function noteGroup(stockId: number): Promise<number> {
   let group = noteGroups.get(stockId);
   if (!group) {
     const r = await call<{ chat_group?: { id: number }; chatGroup?: { id: number } }>('POST', `/stocks/${stockId}/chat_groups.json`, { body: {}, keepalive: true });
@@ -250,6 +261,16 @@ export async function postToNote(stockId: number, message: string, mentionIds: n
     if (!group) throw new ApiError(500, 'ノートのメッセージグループを取得できませんでした。');
     noteGroups.set(stockId, group);
   }
+  return group;
+}
+
+/**
+ * メッセージグループに、本人の発言として投稿する。replyId があれば、そのメッセージへの返信にする。
+ * mentionIds が空なら送らない（空のまま送ると、グループの全員に届く）。
+ */
+export async function postToChat(groupId: number, message: string, mentionIds: number[], replyId?: number): Promise<void> {
+  if (!mentionIds.length) return;
   const sent = `stock-tasks-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  await call<unknown>('POST', `/chat_groups/${group}/chats.json`, { body: { message, sent_id: sent, mentioned_user_ids: mentionIds }, keepalive: true });
+  const body = { message, sent_id: sent, mentioned_user_ids: mentionIds, ...(replyId ? { reply_chat_id: replyId } : {}) };
+  await call<unknown>('POST', `/chat_groups/${groupId}/chats.json`, { body, keepalive: true });
 }

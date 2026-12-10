@@ -23,7 +23,7 @@ export interface FeedbackContext {
   userAgent: string;
 }
 
-const FIELD_NAMES: [keyof Fields, string][] = [['start', '開始日'], ['est', '予定工数'], ['act', '実績工数'], ['prio', '優先度'], ['cats', 'カテゴリ']];
+const FIELD_NAMES: [keyof Fields, string][] = [['start', '開始日'], ['est', '予定工数'], ['prio', '優先度'], ['cats', 'カテゴリ']];
 
 /** UA から「Chrome 131 / macOS」のような要約を作る */
 export function browserOf(ua: string): string {

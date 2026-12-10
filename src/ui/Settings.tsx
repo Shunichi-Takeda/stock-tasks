@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
-import { cloneScheme, schemeOf, validScheme } from '../model/scheme';
-import type { Config, Department, Fields, Member, OptionDef, ProjectDef, Scheme, StatusDef, Task } from '../model/types';
+import { chatMode, cloneScheme, noteMode, schemeOf, validScheme } from '../model/scheme';
+import type { Config, Department, Fields, Member, NotifyMode, OptionDef, ProjectDef, Scheme, StatusDef, Task } from '../model/types';
 import { WEEK_LAYOUTS, type WeekLayout } from '../model/dates';
 import type { Store } from '../store';
 import { Modal, type Actions, type Data } from './common';
@@ -139,21 +139,41 @@ function SchemeEditor(p: { scheme: Scheme; fields: Fields; departments: Departme
       </div>
       <div class="hint">カレンダーを開いたときの並びです。各自が、カレンダーの画面で自分用に選び直せます。</div>
 
-      <h3>ノートのメッセージへの投稿</h3>
-      <label class="chk">
-        <input type="checkbox" checked={s.post !== false} onChange={() => p.onChange({ ...s, post: s.post === false ? undefined : false })} /> 状態・開始日を変えたら、タスクのノートのメッセージに知らせる
-      </label>
-      <div class="hint">ノートに付いているタスクだけが対象です。変えた人の発言として投稿され、続けて変えたときは 30 秒ほど待ってノートごとに 1 件にまとめます（元に戻したら投稿しません）。完了・再開・担当者・期限の変更は、これとは別に Stock が知らせます。</div>
+      <h3>メッセージへの知らせ</h3>
+      <div class="row">
+        <label>ノート</label>
+        <select value={noteMode(s)} onChange={(e) => p.onChange(withNotify(s, { notifyNote: e.currentTarget.value as NotifyMode }))}>
+          <option value="off">知らせない</option>
+          <option value="close">完了時のみ</option>
+          <option value="all">状態の変更すべて</option>
+        </select>
+        <label style={{ marginLeft: '16px' }}>メッセージ</label>
+        <select value={chatMode(s)} onChange={(e) => p.onChange(withNotify(s, { notifyChat: e.currentTarget.value as NotifyMode }))}>
+          <option value="off">知らせない</option>
+          <option value="close">作成・完了時のみ</option>
+          <option value="all">作成・状態の変更すべて</option>
+        </select>
+      </div>
+      <div class="hint">
+        変えた人の発言として、タスクのノート・タスクに付けたメッセージのグループに投稿します。続けて変えたときは 30 秒ほど待って 1 件にまとめます（元に戻したら投稿しません）。<br />
+        ノートは依頼者に、メッセージは依頼者と担当者にメンションし、未読と通知はその人たちだけに付きます（自分は除きます。宛先がいなければ投稿しません）。<br />
+        完了・再開・担当者・期限の変更は、これとは別に Stock が知らせます（止められません）。そのため、ノートの「完了時のみ」と「知らせない」は、拡張からは何も投稿しない点で同じです。メッセージの「タスク化」から作ったタスクは、作成と完了を Stock がそのメッセージに知らせるので、拡張からは重ねて送りません。
+      </div>
 
       <DeptEditor depts={s.depts ?? []} departments={p.departments} members={p.members} onChange={(depts) => p.onChange({ ...s, depts })} />
     </>
   );
 }
 
+/** 知らせの範囲を変える。旧設定の post は、ここで新しい項目に置き換える */
+function withNotify(s: Scheme, p: Partial<Pick<Scheme, 'notifyNote' | 'notifyChat'>>): Scheme {
+  const { post: _old, ...rest } = s;
+  return { ...rest, notifyNote: noteMode(s), notifyChat: chatMode(s), ...p };
+}
+
 const FIELD_LABELS: [keyof Fields, string][] = [
   ['start', '開始日'],
   ['est', '予定工数（h）'],
-  ['act', '実績工数（h）'],
   ['prio', '優先度'],
   ['cats', 'カテゴリ'],
 ];

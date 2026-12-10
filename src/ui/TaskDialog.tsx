@@ -46,7 +46,6 @@ export function TaskDialog(p: {
   // 新しいタスクの開始日は、今日を入れておく（要らなければ消せる）
   const [start, setStart] = useState(t ? t.meta.start ?? '' : ymd(new Date()));
   const [est, setEst] = useState(t?.meta.est != null ? String(t.meta.est) : '');
-  const [act, setAct] = useState(t?.meta.act != null ? String(t.meta.act) : '');
   const [prio, setPrio] = useState(t?.meta.prio ?? '');
   const [proj, setProj] = useState(t ? t.project ?? '' : p.defaultProject ?? '');
   const [cats, setCats] = useState<string[]>(t?.meta.cats ?? []);
@@ -117,14 +116,15 @@ export function TaskDialog(p: {
       ...(f.start ? { start: start || undefined } : {}),
       due: deadline && due ? due : undefined,
       ...(f.est ? { est: numOrUndef(est) } : {}),
-      ...(f.act ? { act: numOrUndef(act) } : {}),
       ...(f.prio ? { prio: prio || undefined } : {}),
       ...(f.cats ? { cats } : {}),
       // 部署を読めないときは送らない（備考に残っている値を消さない）
       ...(p.data.departments.length ? { dept: dept ?? undefined } : {}),
       // キーから自動で決まっているだけのときは、書き込まない（プロジェクトのキーを変えたら追従させる）
       ...(proj !== (t ? t.project ?? '' : '') || t?.meta.proj ? { proj: proj || undefined } : {}),
-      chat: chat?.group, chatMsg: chat?.msg, chatText: chat?.text, parent };
+      chat: chat?.group, chatMsg: chat?.msg, chatText: chat?.text,
+      // タスク化から作ったタスクの印は、同じグループに付いている間だけ残す
+      chatNative: chat && t?.meta.chatNative && chat.group === t.meta.chat ? true : undefined, parent };
     try {
       if (t) {
         await p.actions.update(t.id, { title: title.trim(), note, status, deadline: deadline || null, ownerIds: owners, ...(requester != null ? { requesterId: requester } : {}), meta, ...(stockId ? { stockId } : {}) }, openedAs);
@@ -330,12 +330,11 @@ export function TaskDialog(p: {
           </>
         )}
 
-        {(f.est || f.act) && (
+        {f.est && (
           <>
             <label>工数</label>
             <div class="wide hours">
-              {f.est && <label>予定 <input type="number" min="0" step="0.25" value={est} onInput={(e) => setEst(e.currentTarget.value)} /> h</label>}
-              {f.act && <label>実績 <input type="number" min="0" step="0.25" value={act} onInput={(e) => setAct(e.currentTarget.value)} /> h</label>}
+              <label>予定 <input type="number" min="0" step="0.25" value={est} onInput={(e) => setEst(e.currentTarget.value)} /> h</label>
             </div>
           </>
         )}

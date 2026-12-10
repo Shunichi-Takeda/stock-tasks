@@ -1,3 +1,4 @@
+import { chatMode, noteMode } from './scheme';
 import type { Config, Fields, ProjectDef, Scheme, Task, TaskMeta } from './types';
 
 /**
@@ -46,7 +47,7 @@ export function changedOnly<P extends PatchLike>(patch: P, base: Task): P {
 
 const LABEL: Record<string, string> = {
   title: '件名', note: '備考', status: '状態', deadline: '期限', ownerIds: '担当者', requesterId: '依頼者',
-  start: '開始日', est: '予定工数', act: '実績工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ', dept: '部署',
+  start: '開始日', est: '予定工数', prio: '優先度', cats: 'カテゴリ', proj: 'プロジェクト', chat: 'メッセージ', stockId: 'ノート', parent: '親タスク', due: '期限日の粗さ', dept: '部署',
 };
 
 /**
@@ -80,7 +81,8 @@ const pickList = <T,>(base: T | undefined, mine: T, theirs: T | undefined): T =>
 
 function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | undefined): Scheme {
   const cal = pickList(base?.cal ?? '', mine.cal ?? '', theirs ? theirs.cal ?? '' : undefined);
-  const post = pickList(base ? base.post !== false : undefined, mine.post !== false, theirs ? theirs.post !== false : undefined);
+  const nn = pickList(base ? noteMode(base) : undefined, noteMode(mine), theirs ? noteMode(theirs) : undefined);
+  const nc = pickList(base ? chatMode(base) : undefined, chatMode(mine), theirs ? chatMode(theirs) : undefined);
   // 優先する部署は、空なら項目ごと持たない
   const depts = pickList(base?.depts ?? [], mine.depts ?? [], theirs ? theirs.depts ?? [] : undefined);
   return {
@@ -89,7 +91,8 @@ function mergeScheme(base: Scheme | undefined, mine: Scheme, theirs: Scheme | un
     categories: pickList(base?.categories, mine.categories, theirs?.categories),
     ...(depts.length ? { depts } : {}),
     ...(cal ? { cal: cal as Scheme['cal'] } : {}),
-    ...(post ? {} : { post: false }),
+    ...(nn !== 'all' ? { notifyNote: nn } : {}),
+    ...(nc !== 'close' ? { notifyChat: nc } : {}),
   };
 }
 

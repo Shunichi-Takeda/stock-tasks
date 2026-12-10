@@ -2,8 +2,8 @@ import { Announcer, type Seen } from './announce';
 import { isWeekLayout } from './model/dates';
 import { joinComment, resolveProject, splitComment, toTask } from './model/meta';
 import { changedOnly, mergeConfig, overwritten } from './model/merge';
-import { schemeOf, validScheme } from './model/scheme';
-import { ALL_FIELDS, DEFAULT_CONFIG, type Config, type Department, type Folder, type Member, type Scheme, type StockTask, type Task } from './model/types';
+import { chatMode, noteMode, schemeOf, validScheme } from './model/scheme';
+import { ALL_FIELDS, DEFAULT_CONFIG, isNotifyMode, type Config, type Department, type Folder, type Member, type Scheme, type StockTask, type Task } from './model/types';
 import * as api from './stock/api';
 import type { Actions, Data, NewTask, TaskPatch } from './ui/common';
 
@@ -25,6 +25,8 @@ const pick = (c: Scheme): Scheme => ({
   ...(Array.isArray(c.depts) && c.depts.length ? { depts: c.depts.filter((x) => typeof x === 'number') } : {}),
   ...(isWeekLayout(c.cal) ? { cal: c.cal } : {}),
   ...(c.post === false ? { post: false } : {}),
+  ...(isNotifyMode(c.notifyNote) ? { notifyNote: c.notifyNote } : {}),
+  ...(isNotifyMode(c.notifyChat) ? { notifyChat: c.notifyChat } : {}),
 });
 
 /** ノートのメッセージに知らせるときに比べる所（状態の名前・完了かどうか・開始日） */
@@ -88,16 +90,19 @@ export class Store implements Actions {
     loading: true, error: null, truncated: false, closedLoaded: false, stale: false,
   };
 
-  /** 状態・開始日の変更を、ノートのメッセージに少し待ってからまとめて知らせる */
-  private announcer = new Announcer(async (stockId, message, mentionIds) => {
+  /** タスクの変更を、ノートやメッセージに少し待ってからまとめて知らせる */
+  private announcer = new Announcer(async (dest, message, mentionIds) => {
     try {
       const names = new Map(this.snap.members.map((m) => [m.id, m.name] as const));
       const head = mentionIds.map((id) => `@${names.get(id) ?? '（不明な人）'}さん:`).join(' ');
-      await api.postToNote(stockId, `${head}\n${message}`, mentionIds);
+      const text = `${head}\n${message}`;
+      if (dest.kind === 'note') await api.postToNote(dest.id, text, mentionIds);
+      else await api.postToChat(dest.id, text, mentionIds, dest.reply);
     } catch (e) {
-      this.set({ error: `ノートのメッセージへの投稿に失敗しました（タスクの変更は保存されています）。${e instanceof Error ? e.message : String(e)}` });
+      const where = dest.kind === 'note' ? 'ノート' : 'メッセージ';
+      this.set({ error: `${where}への投稿に失敗しました（タスクの変更は保存されています）。${e instanceof Error ? e.message : String(e)}` });
     }
-  }, () => this.snap.myId);
+  });
 
   constructor(private domain: string) {
     // 画面を離れるときは、待っている分をすぐに投稿する
@@ -108,12 +113,32 @@ export class Store implements Actions {
     }
   }
 
-  /** 変える前と後を比べて、ノートに知らせる分を覚える */
-  private announce(was: Task, now: Task, config: Config) {
-    if (!now.stockId || schemeOf(config, now.project).post === false) return;
-    const [before, after] = [seen(was, config), seen(now, config)];
-    if (before.status === after.status && before.start === after.start) return;
-    this.announcer.record({ taskId: now.id, stockId: now.stockId, title: now.title, requesterId: now.requesterId, before, after });
+  /**
+   * 変える前と後を比べて、知らせる分を覚える（was が null なら作ったとき）。
+   * - ノート: 「状態の変更すべて」のときだけ、状態・開始日の変更を依頼者に（完了・再開は Stock が知らせる）
+   * - メッセージ: 作成・完了・再開（「作成・状態の変更すべて」なら状態・開始日の変更も）を、依頼者と担当者に。
+   *   「タスク化」から作ったタスクの作成・完了・再開は、Stock がそのメッセージに知らせるので送らない
+   */
+  private announce(was: Task | null, now: Task, config: Config) {
+    const scheme = schemeOf(config, now.project);
+    const me = this.snap.myId;
+    const after = seen(now, config);
+    const before = was ? seen(was, config) : null;
+    if (before && before.status === after.status && before.start === after.start && before.closed === after.closed) return;
+    const base = { taskId: now.id, title: now.title, before, after };
+    if (before && now.stockId && noteMode(scheme) === 'all') {
+      const to = now.requesterId && now.requesterId !== me ? [now.requesterId] : [];
+      this.announcer.record({ ...base, dest: { kind: 'note', id: now.stockId }, to, withChanges: true, withClose: false });
+    }
+    const mode = chatMode(scheme);
+    if (now.meta.chat && mode !== 'off') {
+      const to = [...new Set([now.requesterId, ...now.ownerIds])].filter((id): id is number => !!id && id !== me);
+      const withClose = !now.meta.chatNative;
+      const withChanges = mode === 'all';
+      if (withClose || withChanges) {
+        this.announcer.record({ ...base, dest: { kind: 'chat', id: now.meta.chat, reply: now.meta.chatMsg }, to, withChanges, withClose });
+      }
+    }
   }
 
   subscribe(fn: () => void): () => void {
@@ -258,6 +283,20 @@ export class Store implements Actions {
     return this.groups;
   }
 
+  private peoplePromise: Promise<{ members: Member[]; myId: number }> | null = null;
+  /** メンバーと自分の id。ボードを開いていれば、読み込み済みのものを使う（Stock 標準の画面の欄から使う） */
+  people(): Promise<{ members: Member[]; myId: number }> {
+    if (this.snap.members.length) return Promise.resolve({ members: this.snap.members, myId: this.snap.myId });
+    this.peoplePromise ??= (async () => {
+      if (!this.companyId) this.companyId = await api.findCompanyId(this.domain);
+      return api.fetchMembers(this.companyId);
+    })().catch((e) => {
+      this.peoplePromise = null;
+      throw e;
+    });
+    return this.peoplePromise;
+  }
+
   searchMessages(q: string, page: number): Promise<api.MessageHit[]> {
     return api.searchMessages(this.companyId, q.trim(), page);
   }
@@ -345,18 +384,21 @@ export class Store implements Actions {
   }
 
   async create(t: NewTask): Promise<void> {
-    await this.createMany([t]);
+    const [made] = await this.createMany([t]);
+    // メッセージに付けて作ったときは、作成を知らせる（取り込みでは知らせない）
+    if (made) this.announce(null, toTask(made, this.snap.config), this.snap.config);
     await this.reload();
   }
 
   /** 取り込み用。1件ずつ順に作る（Stock 側に一括作成の API は無い）。 */
-  async createMany(list: NewTask[], onProgress?: (done: number) => void): Promise<void> {
+  async createMany(list: NewTask[], onProgress?: (done: number) => void): Promise<(StockTask | null)[]> {
     const config = this.snap.config;
     let done = 0;
+    const made: (StockTask | null)[] = [];
     for (const t of list) {
       const statuses = schemeOf(config, resolveProject(t.meta, config)).statuses;
       const def = statuses.find((s) => s.id === t.status) ?? statuses[0];
-      await api.createTask(this.companyId, {
+      const r = await api.createTask(this.companyId, {
         title: t.title,
         comment: joinComment(t.note, { ...t.meta, status: def.id }),
         status: def.closed ? 'close' : 'open',
@@ -365,8 +407,10 @@ export class Store implements Actions {
         requester_id: t.requesterId ?? this.snap.myId,
         ...(t.stockId ? { stock_id: t.stockId } : {}),
       });
+      made.push(r);
       onProgress?.(++done);
     }
+    return made;
   }
 
   async saveConfig(mine: Config, base?: Config): Promise<void> {

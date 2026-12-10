@@ -129,7 +129,7 @@ export function taskToRow(t: Task, config: Config, members: Map<number, Member>)
     start: t.meta.start ?? '',
     due: t.deadline ?? '',
     est: t.meta.est ?? null,
-    act: t.meta.act ?? null,
+    act: null, // 実績工数は画面から外したので書き出さない（列は形式に合わせて残す）
   };
 }
 

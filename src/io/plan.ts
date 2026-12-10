@@ -106,7 +106,6 @@ export function planImport(rows: Row[], config: Config, members: Member[], addMi
       meta: {
         start: r.start || undefined,
         est: r.est ?? undefined,
-        act: r.act ?? undefined,
         prio,
         cats: cats.length ? cats : undefined,
         src: r.key || undefined,

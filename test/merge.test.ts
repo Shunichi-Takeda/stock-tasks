@@ -46,14 +46,14 @@ describe('mergeConfig', () => {
     const mine: Config = { ...base, schemes: { ...base.schemes, p1: { ...base.schemes.p1, statuses: [st('x'), st('y', true)] } } };
     const theirs: Config = {
       ...base,
-      fields: { ...base.fields, act: false },
+      fields: { ...base.fields, est: false },
       projects: [...base.projects, { id: 'p3', name: 'C', color: '#333' }],
       schemes: { ...base.schemes, p2: { ...base.schemes.p2, categories: [{ id: 'c1', name: 'c1', color: '#000' }] }, p3: { ...DEFAULT_CONFIG.base } },
     };
     const out = mergeConfig(base, mine, theirs);
     expect(out.schemes.p1.statuses.map((s) => s.id)).toEqual(['x', 'y']);
     expect(out.schemes.p2.categories.map((c) => c.id)).toEqual(['c1']);
-    expect(out.fields.act).toBe(false);
+    expect(out.fields.est).toBe(false);
     expect(out.projects.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
     expect(out.schemes.p3).toBeTruthy();
   });

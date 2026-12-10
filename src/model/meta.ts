@@ -23,6 +23,7 @@ interface Wire {
   m?: number;
   mi?: number;
   mt?: string;
+  mn?: number;
   pa?: number;
   dp?: string;
   dt?: number;
@@ -47,6 +48,7 @@ export function splitComment(comment: string | null): { note: string; meta: Task
     if (typeof w.m === 'number' && Number.isInteger(w.m) && w.m > 0) meta.chat = w.m;
     if (meta.chat && typeof w.mi === 'number') meta.chatMsg = w.mi;
     if (meta.chat && typeof w.mt === 'string') meta.chatText = w.mt;
+    if (meta.chat && w.mn === 1) meta.chatNative = true;
     if (typeof w.pa === 'number' && Number.isInteger(w.pa) && w.pa > 0) meta.parent = w.pa;
     if (isDuePrecision(w.dp)) meta.due = w.dp;
     if (typeof w.dt === 'number' && Number.isInteger(w.dt) && w.dt > 0) meta.dept = w.dt;
@@ -71,6 +73,7 @@ export function joinComment(note: string, meta: TaskMeta): string {
   if (meta.chat) w.m = meta.chat;
   if (meta.chat && meta.chatMsg) w.mi = meta.chatMsg;
   if (meta.chat && meta.chatText) w.mt = meta.chatText.slice(0, 60);
+  if (meta.chat && meta.chatNative) w.mn = 1;
   if (meta.parent) w.pa = meta.parent;
   if (meta.due) w.dp = meta.due;
   if (meta.dept) w.dt = meta.dept;
@@ -112,7 +115,7 @@ export function toTask(t: StockTask, config: Config): Task {
   const meta: TaskMeta = { ...stored };
   if (!f.start) delete meta.start;
   if (!f.est) delete meta.est;
-  if (!f.act) delete meta.act;
+  delete meta.act; // 実績工数は画面から外した（備考の中の値は消さない）
   if (!f.prio) delete meta.prio;
   if (!f.cats) delete meta.cats;
   const project = resolveProject(meta, config);
