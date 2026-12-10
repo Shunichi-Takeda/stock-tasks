@@ -4,6 +4,8 @@
  * - 同じタスクを何度変えても、最初の値と最後の値だけを比べる（元に戻したら知らせない）
  * - 同じノートのタスクは、まとめて 1 件（親を動かして子も動いたときも 1 件）
  * - 完了・再開は Stock が自分で知らせるので、ここでは知らせない
+ * - 知らせるのはタスクの依頼者だけ（メンションし、ほかの人には未読も通知も付けない）。
+ *   依頼者が自分か、いないタスクは知らせない
  */
 export interface Seen {
   /** 状態の名前 */
@@ -18,6 +20,7 @@ export interface Change {
   taskId: number;
   stockId: number;
   title: string;
+  requesterId: number | null;
   before: Seen;
   after: Seen;
 }
@@ -25,6 +28,7 @@ export interface Change {
 interface Entry {
   stockId: number;
   title: string;
+  requesterId: number | null;
   first: Seen;
   last: Seen;
 }
@@ -60,7 +64,8 @@ export class Announcer {
    * maxWait: 変え続けていても、最初の変更からこの時間が過ぎたら投稿する。
    */
   constructor(
-    private send: (stockId: number, message: string) => Promise<void>,
+    private send: (stockId: number, message: string, mentionIds: number[]) => Promise<void>,
+    private me: () => number,
     private wait = 30_000,
     private maxWait = 120_000,
   ) {}
@@ -71,8 +76,9 @@ export class Announcer {
     if (e && e.stockId === c.stockId) {
       e.last = c.after;
       e.title = c.title;
+      e.requesterId = c.requesterId;
     } else {
-      this.entries.set(c.taskId, { stockId: c.stockId, title: c.title, first: c.before, last: c.after });
+      this.entries.set(c.taskId, { stockId: c.stockId, title: c.title, requesterId: c.requesterId, first: c.before, last: c.after });
     }
     const now = Date.now();
     const t = this.timers.get(c.stockId);
@@ -96,8 +102,13 @@ export class Announcer {
       mine.push(e);
       this.entries.delete(id);
     }
-    const message = messageOf(mine, new Date());
-    if (message) await this.send(stockId, message);
+    const now = new Date();
+    const me = this.me();
+    // 依頼者が自分か、いないタスクは知らせない（メンションする相手がいないと、ノートの全員に届いてしまう）
+    const told = mine.filter((e) => e.requesterId && e.requesterId !== me && linesOf(e, now).length);
+    const message = messageOf(told, now);
+    const ids = [...new Set(told.map((e) => e.requesterId as number))];
+    if (message && ids.length) await this.send(stockId, message, ids);
   }
 
   /** 待っている分を、すぐに投稿する（画面を離れるとき） */

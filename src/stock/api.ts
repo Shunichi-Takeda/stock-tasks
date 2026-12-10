@@ -238,8 +238,11 @@ const noteGroups = new Map<number, number>();
 /**
  * ノートのメッセージに、本人の発言として投稿する。ノートのメッセージグループは、無ければ Stock 側で作られる。
  * sent_id は、Stock の画面と同じ「送信済みかどうかの確認用」の印。
+ * mentionIds を渡すと、未読と通知はその人たちだけに付く（Stock の画面でメンションしたときと同じ）。
+ * 空のまま送るとノートの全員に届くので、空なら送らない。
  */
-export async function postToNote(stockId: number, message: string): Promise<void> {
+export async function postToNote(stockId: number, message: string, mentionIds: number[]): Promise<void> {
+  if (!mentionIds.length) return;
   let group = noteGroups.get(stockId);
   if (!group) {
     const r = await call<{ chat_group?: { id: number }; chatGroup?: { id: number } }>('POST', `/stocks/${stockId}/chat_groups.json`, { body: {}, keepalive: true });
@@ -248,5 +251,5 @@ export async function postToNote(stockId: number, message: string): Promise<void
     noteGroups.set(stockId, group);
   }
   const sent = `stock-tasks-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  await call<unknown>('POST', `/chat_groups/${group}/chats.json`, { body: { message, sent_id: sent }, keepalive: true });
+  await call<unknown>('POST', `/chat_groups/${group}/chats.json`, { body: { message, sent_id: sent, mentioned_user_ids: mentionIds }, keepalive: true });
 }

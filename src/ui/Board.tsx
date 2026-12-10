@@ -12,6 +12,8 @@ const LATE_COLOR = '#c7254e';
 
 // ドラッグ中のタスク（dragover では dataTransfer の中身を読めないので、ここに持つ）
 let dragging = 0;
+// ドラッグ中のカードの高さ。落とす先に、この高さの空きを作る
+let dragH = 0;
 
 /** 親子の表示用。親の件名と、子の数（完了／全体）。一覧に無い（完了済みで読み込んでいない）ものは数えない */
 export interface Family { parentTitle: Map<number, string>; kids: Map<number, { all: number; done: number }> }
@@ -63,7 +65,9 @@ export function Card({ t, data, onOpen, mark, family }: { t: Task; data: Data; o
         e.dataTransfer!.setData('text/plain', String(t.id));
         e.dataTransfer!.effectAllowed = 'move';
         dragging = t.id;
-        setDrag(true);
+        dragH = (e.currentTarget as HTMLElement).offsetHeight;
+        // ドラッグの絵を撮り終えてから、元の場所のカードを畳む（すぐに畳むとドラッグが始まらない）
+        setTimeout(() => dragging === t.id && setDrag(true), 0);
       }}
       onDragEnd={() => {
         dragging = 0;
@@ -137,7 +141,7 @@ export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: A
   };
 
   return (
-    <div class="board">
+    <div class="board" style={{ '--gap': `${dragH || 60}px` }}>
       {cols.map((s) => {
         const list = sortColumn(p.tasks.filter((t) => t.status === s.id));
         const hours = list.reduce((sum, t) => sum + (t.meta.est ?? 0), 0);
@@ -170,10 +174,10 @@ export function Board(p: { tasks: Task[]; scheme: Scheme; data: Data; actions: A
               <span class="n">{list.length}</span>
               {hours > 0 && <span class="h">予定 {fmtH(hours)}h</span>}
             </header>
-            <div class="cards">
+            <div class={`cards${mark >= 0 && others === 0 ? ' ins-empty' : ''}`}>
               {list.map((t) => {
-                // 差し込み位置は、要素を足さずにカードの縁の線で示す
-                // （ドラッグ中に並びがずれると、ブラウザが落とす先を見失う）
+                // 差し込み位置は、要素を足さずに、カードの上下の余白で空きを作って示す
+                // （ドラッグ中に要素を足すと、ブラウザが落とす先を見失う）
                 let m: 'before' | 'after' | undefined;
                 if (t.id !== dragging) {
                   if (shown === mark) m = 'before';

@@ -143,9 +143,19 @@ button { cursor: pointer; }
 .week:hover .wb { background: #f6f9fd; }
 .week .wl { font-size: 11px; color: #555; }
 .week .wn { font-size: 10px; color: #999; }
-.card.drag { opacity: .4; }
-.card.ins-before { box-shadow: 0 -5px 0 -2px #387ef5; }
-.card.ins-after { box-shadow: 0 5px 0 -2px #387ef5; }
+/* ドラッグ中: 元の場所のカードは畳み、落とす先にカード 1 枚分の空き（破線の枠）を作る。
+   空きはカードの余白で作るので、要素は増えない。並びの間隔（gap: 6px）は負の余白で打ち消す */
+.card { position: relative; transition: margin .12s ease; }
+.card.drag { opacity: 0; height: 0; min-height: 0; padding: 0 !important; margin: 0 0 -6px; border: 0 !important; overflow: hidden; }
+.card.ins-before { margin-top: calc(var(--gap) + 6px); }
+.card.ins-after { margin-bottom: calc(var(--gap) + 6px); }
+.card.ins-before::before, .card.ins-after::after, .cards.ins-empty::before {
+  content: ''; box-sizing: border-box; height: var(--gap); border: 2px dashed #387ef5; border-radius: 4px; background: rgba(56,126,245,.06); pointer-events: none;
+}
+.card.ins-before::before, .card.ins-after::after { position: absolute; left: -1px; right: -1px; }
+.card.ins-before::before { top: calc(-7px - var(--gap)); }
+.card.ins-after::after { top: calc(100% + 7px); }
+.cards.ins-empty::before { flex: none; }
 .card .top { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #999; }
 .card .ttl { margin: 2px 0 6px; color: #333; word-break: break-word; }
 .card .btm { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #777; flex-wrap: wrap; }

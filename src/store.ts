@@ -89,13 +89,15 @@ export class Store implements Actions {
   };
 
   /** 状態・開始日の変更を、ノートのメッセージに少し待ってからまとめて知らせる */
-  private announcer = new Announcer(async (stockId, message) => {
+  private announcer = new Announcer(async (stockId, message, mentionIds) => {
     try {
-      await api.postToNote(stockId, message);
+      const names = new Map(this.snap.members.map((m) => [m.id, m.name] as const));
+      const head = mentionIds.map((id) => `@${names.get(id) ?? '（不明な人）'}さん:`).join(' ');
+      await api.postToNote(stockId, `${head}\n${message}`, mentionIds);
     } catch (e) {
       this.set({ error: `ノートのメッセージへの投稿に失敗しました（タスクの変更は保存されています）。${e instanceof Error ? e.message : String(e)}` });
     }
-  });
+  }, () => this.snap.myId);
 
   constructor(private domain: string) {
     // 画面を離れるときは、待っている分をすぐに投稿する
@@ -111,7 +113,7 @@ export class Store implements Actions {
     if (!now.stockId || schemeOf(config, now.project).post === false) return;
     const [before, after] = [seen(was, config), seen(now, config)];
     if (before.status === after.status && before.start === after.start) return;
-    this.announcer.record({ taskId: now.id, stockId: now.stockId, title: now.title, before, after });
+    this.announcer.record({ taskId: now.id, stockId: now.stockId, title: now.title, requesterId: now.requesterId, before, after });
   }
 
   subscribe(fn: () => void): () => void {

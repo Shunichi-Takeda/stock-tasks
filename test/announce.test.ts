@@ -28,20 +28,23 @@ describe('ノートに知らせる文面', () => {
   });
 });
 
+const ME = 1;
+
 describe('まとめて投稿する', () => {
   beforeEach(() => vi.useFakeTimers({ now }));
   afterEach(() => vi.useRealTimers());
   const setup = () => {
     const sent: [number, string][] = [];
-    const a = new Announcer(async (id, m) => void sent.push([id, m]), 30_000, 120_000);
-    return { a, sent };
+    const mentions: number[][] = [];
+    const a = new Announcer(async (id, m, ids) => void (sent.push([id, m]), mentions.push(ids)), () => ME, 30_000, 120_000);
+    return { a, sent, mentions };
   };
 
   it('続けて変えても、手が止まってから 1 件だけ。最初の値と最後の値を比べる', async () => {
     const { a, sent } = setup();
-    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('未対応'), after: s('処理中') });
     await vi.advanceTimersByTimeAsync(20_000);
-    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('処理中'), after: s('処理済み') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('処理中'), after: s('処理済み') });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -49,17 +52,17 @@ describe('まとめて投稿する', () => {
   });
   it('元に戻したら投稿しない', async () => {
     const { a, sent } = setup();
-    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
-    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('処理中'), after: s('未対応') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('処理中'), after: s('未対応') });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent).toEqual([]);
     expect(a.pending).toBe(0);
   });
   it('同じノートのタスクは 1 件に、別のノートは別々に', async () => {
     const { a, sent } = setup();
-    a.record({ taskId: 1, stockId: 10, title: '親', before: s('未対応', '2026-12-01'), after: s('未対応', '2026-12-03') });
-    a.record({ taskId: 2, stockId: 10, title: '子', before: s('未対応', '2026-12-02'), after: s('未対応', '2026-12-04') });
-    a.record({ taskId: 3, stockId: 11, title: '別', before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 1, stockId: 10, title: '親', requesterId: 2, before: s('未対応', '2026-12-01'), after: s('未対応', '2026-12-03') });
+    a.record({ taskId: 2, stockId: 10, title: '子', requesterId: 3, before: s('未対応', '2026-12-02'), after: s('未対応', '2026-12-04') });
+    a.record({ taskId: 3, stockId: 11, title: '別', requesterId: 2, before: s('未対応'), after: s('処理中') });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(sent.map(([id]) => id).sort()).toEqual([10, 11]);
     expect(sent.find(([id]) => id === 10)![1]).toBe('タスク 2 件を更新しました\n・「親」 開始日: 12/1 → 12/3\n・「子」 開始日: 12/2 → 12/4');
@@ -67,7 +70,7 @@ describe('まとめて投稿する', () => {
   it('変え続けていても、最初の変更から 2 分で投稿する', async () => {
     const { a, sent } = setup();
     for (let i = 0; i < 7; i++) {
-      a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応', `2026-12-0${i + 1}`), after: s('未対応', `2026-12-0${i + 2}`) });
+      a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('未対応', `2026-12-0${i + 1}`), after: s('未対応', `2026-12-0${i + 2}`) });
       await vi.advanceTimersByTimeAsync(20_000);
     }
     expect(sent.length).toBe(1);
@@ -75,11 +78,28 @@ describe('まとめて投稿する', () => {
   });
   it('画面を離れるときは、すぐに投稿する', async () => {
     const { a, sent } = setup();
-    a.record({ taskId: 1, stockId: 10, title: 'A', before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 1, stockId: 10, title: 'A', requesterId: 2, before: s('未対応'), after: s('処理中') });
     await a.flushAll();
     expect(sent.length).toBe(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent.length).toBe(1);
+  });
+  it('依頼者だけにメンションする。同じノートの依頼者はまとめる', async () => {
+    const { a, mentions } = setup();
+    a.record({ taskId: 1, stockId: 10, title: '親', requesterId: 2, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 2, stockId: 10, title: '子', requesterId: 3, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 3, stockId: 10, title: '孫', requesterId: 2, before: s('未対応'), after: s('処理中') });
+    await a.flushAll();
+    expect(mentions).toEqual([[2, 3]]);
+  });
+  it('依頼者が自分か、いないタスクは知らせない', async () => {
+    const { a, sent } = setup();
+    a.record({ taskId: 1, stockId: 10, title: '自分', requesterId: ME, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 2, stockId: 11, title: 'なし', requesterId: null, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 3, stockId: 12, title: '他', requesterId: 2, before: s('未対応'), after: s('処理中') });
+    a.record({ taskId: 4, stockId: 12, title: '自分2', requesterId: ME, before: s('未対応'), after: s('処理中') });
+    await a.flushAll();
+    expect(sent).toEqual([[12, 'タスク「他」を更新しました\n・状態: 未対応 → 処理中']]);
   });
 });
 
