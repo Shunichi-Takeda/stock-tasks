@@ -53,7 +53,9 @@ export function TaskDialog(p: {
   // 担当者（複数可）。新しいタスクは自分
   const [owners, setOwners] = useState<number[]>(t?.ownerIds ?? [p.data.myId]);
   // 割り当てる部署（Stock の部署。1 つ）
-  const [dept, setDept] = useState<number | null>(t?.meta.dept ?? null);
+  // 新しいタスクの部署は、自分の所属する部署を入れておく（部署に入っていなければ部署なし）
+  const myDept = p.data.members.find((m) => m.id === p.data.myId)?.deptId ?? null;
+  const [dept, setDept] = useState<number | null>(t ? t.meta.dept ?? null : myDept);
   // 依頼者（誰からの依頼か）。新しいタスクは自分
   const [requester, setRequester] = useState<number | null>(t ? t.requesterId : p.data.myId);
   // 親タスク（1段まで）
